@@ -118,7 +118,13 @@ if [ -d /data/data/com.termux ]; then
 
     # Keep the home server alive: sshd (8022), nginx (8080, 8090) and the Drive backend
     termux-wake-lock 2>/dev/null
-    pgrep -x sshd  >/dev/null || sshd
+    # sshd stays on (supervised by termux-services) unless ssh-off.sh left ~/.ssh_off
+    export SVDIR="${SVDIR:-$PREFIX/var/service}"
+    if [ ! -f ~/.ssh_off ]; then
+        sv-enable sshd >/dev/null 2>&1 || pgrep -x sshd >/dev/null || sshd
+    fi
+    alias ssh-on='bash "$DL/ssh-on.sh"'
+    alias ssh-off='bash "$DL/ssh-off.sh"'
     pgrep -f "nginx: master" >/dev/null || { command -v nginx >/dev/null && nginx; }
     command -v drive-start >/dev/null && drive-start >/dev/null 2>&1   # Drive backend (port 8090 via nginx)
 

@@ -27,6 +27,7 @@ bash home_server/setup_nginx.sh
 # On the PC
 ./android_tools/install_android_tools.sh
 ./ssh_con.sh            # SSH into Termux: Wi-Fi, then USB, starts sshd through adb if needed
+./screen_wifi.sh        # phone screen over Wi-Fi (scrcpy), cable only once per phone boot
 ```
 
 ## Introduction

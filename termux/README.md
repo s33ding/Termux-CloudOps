@@ -5,6 +5,7 @@
 | `termux_setup.sh` | Full upgrade, base tools (openssh, git, python, jq, termux-api, android-tools), starts sshd on port 8022. Set `PUBKEY="ssh-ed25519 ..."` to authorize a PC key. |
 | `configuring_termux.sh` | Original setup: python, pip, awscli, `aws configure`, vim, openssh. |
 | `create_bashrc.sh` + `my_bashrc.txt` | Install the custom `~/.bashrc`. |
+| `ssh-on.sh` / `ssh-off.sh` | Turn sshd on (kept alive by termux-services) or off. Copied to the start folder (Downloads). |
 | `con_termux.sh` | Print the SSH command from a JSON file pointed to by `$TERMUX_CRED`. |
 
 ```
@@ -14,9 +15,11 @@ bash termux_setup.sh
 ## bashrc
 `create_bashrc.sh` installs `my_bashrc.txt` as `~/.bashrc`. Its Termux section:
 - opens new shells in Downloads (`/storage/emulated/0/Download`, needs storage permission: `termux-setup-storage`)
-- starts sshd (8022), nginx (8080, 8090) and the Drive backend if they are not running, plus `termux-wake-lock`
+- keeps sshd (8022) on through termux-services (`sv-enable sshd`), unless `ssh-off.sh` left `~/.ssh_off`
+- starts nginx (8080, 8090) and the Drive backend if they are not running, plus `termux-wake-lock`
 - loads `~/.ssh/id_ed25519` into one shared ssh-agent
-- aliases: `dl` (go to Downloads), `update` (full upgrade), `myip`
+- aliases: `dl` (go to Downloads), `update` (full upgrade), `myip`, `ssh-on`, `ssh-off`
+- exports `SVDIR` so `sv` works in SSH sessions too (the Termux app sets it, sshd does not)
 
 The first line, `[ -z "$PS1" ] && return`, skips the bashrc in non-interactive shells. A plain
 `ssh termux 'cmd'` therefore runs in `~` without aliases. `../ssh_con.sh` works around this (see below).
@@ -39,6 +42,52 @@ Host termux-usb               # over USB, no Wi-Fi needed
   ProxyCommand sh -c 'adb forward tcp:8022 tcp:8022 >/dev/null && exec nc %h %p'
 ```
 Reserve the phone IP in the router (DHCP reservation), so `termux` keeps working.
+
+## sshd always on: `ssh-on.sh` / `ssh-off.sh`
+Both live in the start folder (`/storage/emulated/0/Download`). `/sdcard` cannot run files directly, so call them
+with `bash` or with the aliases:
+
+```
+ssh-on      # same as: bash ssh-on.sh
+ssh-off     # same as: bash ssh-off.sh
+```
+
+| | `ssh-on` | `ssh-off` |
+|---|---|---|
+| sshd | supervised by `runsv`: if it dies it restarts within seconds | stopped, `sv-disable sshd` |
+| `~/.ssh_off` flag | removed | created, so opening Termux does not start sshd again |
+| open sessions | | keep running (only the listener stops) |
+
+Install on a new phone:
+```
+cp termux/ssh-on.sh termux/ssh-off.sh /storage/emulated/0/Download/
+pkg install termux-services     # then close and reopen Termux once
+bash /storage/emulated/0/Download/ssh-on.sh
+```
+Check: `sv status sshd` (inside Termux). If you turn sshd off, `../ssh_con.sh` can still bring it back over USB,
+because it types `sshd` into Termux through adb.
+
+## Phone screen without the cable (`../screen_wifi.sh`, run on the PC)
+```
+./screen_wifi.sh                        # Wi-Fi scrcpy; turns on adb over Wi-Fi if USB is plugged in
+./screen_wifi.sh -- --turn-screen-off   # mirror with the phone display off (saves battery)
+./screen_wifi.sh --off                  # adb back to USB only (closes port 5555)
+```
+
+How it works and tips:
+- Android 8 has no "Wireless debugging" (that is Android 11+). adb over Wi-Fi has to be enabled from USB
+  with `adb tcpip 5555`, **once per phone boot**. After that, unplug the cable and it keeps working until the next reboot.
+- On Android 11+ (for example an S21) you can skip the cable: Developer options > Wireless debugging >
+  "Pair device with pairing code", then `adb pair <ip>:<pair-port>` and `adb connect <ip>:<port>`.
+- adb over TCP still requires the authorization the PC already has (RSA key), but it opens port 5555 on the
+  home network. Run `--off` when you do not need it.
+- Wi-Fi mirroring uses less than USB: `--video-bit-rate=4M --max-size=1280 --max-fps=30`. If it lags, lower them:
+  `./screen_wifi.sh -- -b 2M -m 1024`.
+- `-w` keeps the phone awake while mirroring. `--turn-screen-off` (`-S`) turns the phone's own display off while you control it from the PC.
+- Useful keys in scrcpy: `Alt+o` turns the phone screen off and keeps mirroring, `Alt+Shift+o` turns it on,
+  `Alt+h` is Home, `Alt+b` is Back, `Alt+p` is Power, `Alt+r` rotates. Drag an APK onto the window to install it, or any other file to copy it to `/sdcard/Download`.
+- Same Wi-Fi power-saving issue as SSH: if `adb connect` times out, wake the phone (unlock it) and try again.
+- Only SSH, no screen: `ssh termux` over Wi-Fi needs no adb at all.
 
 ## `ssh_con.sh` (repo root, run on the PC)
 One command to get into Termux, whatever the connection state:

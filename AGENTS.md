@@ -15,6 +15,9 @@ Read this first. It tells you how to get a shell inside Termux without asking th
 ## 1. Fast path: SSH into Termux (preferred)
 The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd listens on port 8022.
 
+sshd is supervised by termux-services (`sv status sshd`, needs `SVDIR=$PREFIX/var/service` in SSH sessions).
+`ssh-on` / `ssh-off` (scripts in the Downloads start folder, aliases in the bashrc) turn it on and off. `~/.ssh_off` = off on purpose: do not turn it back on without asking.
+Screen without cable: `./screen_wifi.sh` (needs `adb tcpip 5555` from USB once per boot on Android 8).
 `./ssh_con.sh [cmd]` in the repo root tries Wi-Fi, then USB, and starts sshd by typing into Termux if needed.
 The PC `~/.ssh/config` also has two aliases:
 ```bash
