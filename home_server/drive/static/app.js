@@ -128,7 +128,7 @@ function show(view) {
 $("toggle-password").addEventListener("click", () => {
   const p = $("password");
   p.type = p.type === "password" ? "text" : "password";
-  $("toggle-password").textContent = p.type === "password" ? "👁" : "🙈";
+  $("toggle-password").textContent = p.type === "password" ? "◎" : "◉";
   p.focus();
 });
 
@@ -263,7 +263,7 @@ function render() {
 
   $("files").replaceChildren(...items.map(row));
   if (!$("state").hidden && $("state").classList.contains("error")) return;
-  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ⬆ Enviar.");
+  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ▲ ENVIAR.");
   else if (!items.length) setState("empty", `Nada com “${state.filter}” nesta pasta.`);
   else setState(null);
 }
@@ -278,13 +278,15 @@ function row(item) {
   };
   const name = el("a", { className: "name", href: item.dir ? "#" : fileUrl(full), onclick: open, title: item.name },
                   el("span", { className: `icon tag-${kind(item)}`, textContent: iconFor(item) }),
-                  el("span", { className: "label", textContent: item.name }));
+                  el("span", { className: "text" },
+                     el("span", { className: "label", textContent: item.name }),
+                     el("span", { className: "meta", textContent: item.dir ? fmtDate(item.mtime) : `${fmtSize(item.size)} · ${fmtDate(item.mtime)}` })));
   const btn = (icon, title, fn, cls = "") =>
     el("button", { className: `icon-btn ${cls}`, textContent: icon, title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } });
   const actions = el("div", { className: "row-actions" },
-    item.dir ? null : el("a", { className: "icon-btn", textContent: "⬇", title: "Baixar", href: fileUrl(full), download: item.name }),
+    item.dir ? null : el("a", { className: "icon-btn", textContent: "▼", title: "Baixar", href: fileUrl(full), download: item.name }),
     btn("✎", "Renomear", () => rename(item)),
-    btn("🗑", "Apagar", () => remove(item), "danger"));
+    btn("✕", "Apagar", () => remove(item), "danger"));
 
   return el("tr", { className: item.dir ? "dir" : "", ondblclick: open },
     el("td", { className: "col-name" }, name),
@@ -386,7 +388,8 @@ async function uploadAll(files) {
   load();
 }
 
-$("file-input").addEventListener("change", (e) => { uploadAll([...e.target.files]); e.target.value = ""; });
+for (const id of ["file-input", "file-input-fab"])
+  $(id).addEventListener("change", (e) => { uploadAll([...e.target.files]); e.target.value = ""; });
 
 let dragDepth = 0;
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -462,6 +465,14 @@ $("preview-next").onclick = () => step(1);
 $("preview-close").onclick = closePreview;
 $("preview").addEventListener("close", closePreview);
 $("preview").addEventListener("click", (e) => { if (e.target === $("preview")) closePreview(); });   // click outside
+let touchX = null, touchY = null;
+$("preview-body").addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, { passive: true });
+$("preview-body").addEventListener("touchend", (e) => {   // swipe left/right = next/previous
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  touchX = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 // ---------------------------------------------------------------- keyboard
 addEventListener("keydown", (e) => {
@@ -498,7 +509,8 @@ const fmtUp = (s) => {
 function gauge(id, text, lvl, title) {
   const g = $(id);
   g.querySelector("b").textContent = text;
-  g.className = `gauge ${lvl}`;
+  g.classList.remove("ok", "warn", "crit");   // keep other classes (hide-sm)
+  g.classList.add(lvl);
   g.title = title;
 }
 function meter(id, p, lvl) { $(id).style.width = `${Math.min(100, p)}%`; $(id).className = lvl; }

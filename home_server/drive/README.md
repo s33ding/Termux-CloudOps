@@ -22,7 +22,11 @@ What you can do on the page:
 - Upload: button, drag and drop anywhere, or paste (Ctrl+V). Shows progress and speed, and can be cancelled.
   An existing name becomes `name (1).ext`.
 - New folder, rename, delete, download. Notifications replace browser popups.
-- Disk bar (Downloads). Layout adapts to phones.
+- Disk bar (Downloads).
+- **Phones:** no 3D animation (three.js is not even downloaded on touch screens or below 700 px), no scanline
+  overlay, icon-only top bar, floating ▲ upload button, 56 px rows with size and date under the name, full-screen
+  preview with swipe left/right, full-screen SITREP, status bar with CPU/MEM/BAT, safe areas for notches,
+  16 px inputs (no iOS zoom).
 - Tactical console look: black, night-vision green, monospace, square corners, Zulu (UTC) clock, `[DIR] [IMG] [VID]` tags.
 - **SITREP (phone telemetry):** live gauges in the status bar (CPU, MEM, TMP, BAT, every 5 s). Click the bar,
   ◉ SITREP or press `S` for the panel (every 2 s): per-core clock, memory and swap, temperatures, battery,

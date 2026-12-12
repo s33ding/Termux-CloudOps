@@ -22,7 +22,7 @@
     <form id="login-form">
       <div class="password-field">
         <input id="password" type="password" placeholder="CÓDIGO DE ACESSO" autocomplete="current-password" required autofocus>
-        <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">👁</button>
+        <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">◎</button>
       </div>
       <button type="submit" id="login-btn">AUTENTICAR</button>
     </form>
@@ -38,10 +38,10 @@
         <input id="search" type="search" placeholder="BUSCAR  [ / ]" aria-label="Buscar nesta pasta">
       </div>
       <div class="actions">
-        <label class="button" title="Enviar arquivos">▲ ENVIAR<input id="file-input" type="file" multiple hidden></label>
-        <button id="mkdir" class="secondary" title="Nova pasta">＋ PASTA</button>
-        <button id="sitrep-open" class="secondary" title="Telemetria do celular">◉ SITREP</button>
-        <button id="logout" class="secondary" title="Sair">SAIR</button>
+        <label class="button" title="Enviar arquivos">▲<span class="lbl"> ENVIAR</span><input id="file-input" type="file" multiple hidden></label>
+        <button id="mkdir" class="secondary" title="Nova pasta" aria-label="Nova pasta">＋<span class="lbl"> PASTA</span></button>
+        <button id="sitrep-open" class="secondary" title="Telemetria do celular" aria-label="SITREP">◉<span class="lbl"> SITREP</span></button>
+        <button id="logout" class="secondary" title="Sair" aria-label="Sair">⏻<span class="lbl"> SAIR</span></button>
       </div>
     </header>
 
@@ -75,14 +75,16 @@
       </div>
     </main>
 
+    <label class="fab button" title="Enviar arquivos" aria-label="Enviar arquivos">▲<input id="file-input-fab" type="file" multiple hidden></label>
+
     <footer class="statusbar" id="statusbar" title="Clique para abrir o SITREP">
-      <span><i class="dot"></i> SYS ONLINE</span>
-      <span id="status-store">—</span>
-      <span id="status-count"></span>
+      <span><i class="dot"></i><span class="hide-sm"> SYS ONLINE</span></span>
+      <span id="status-store" class="hide-sm">—</span>
+      <span id="status-count" class="hide-sm"></span>
       <span class="grow"></span>
       <span class="gauge" id="g-cpu">CPU <b>--</b></span>
       <span class="gauge" id="g-mem">MEM <b>--</b></span>
-      <span class="gauge" id="g-tmp">TMP <b>--</b></span>
+      <span class="gauge hide-sm" id="g-tmp">TMP <b>--</b></span>
       <span class="gauge" id="g-bat">BAT <b>--</b></span>
       <span id="zulu">--:--:--Z</span>
     </footer>
