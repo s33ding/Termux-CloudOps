@@ -9,13 +9,13 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true 
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x000000, 0.04);
+scene.fog = new THREE.FogExp2(0x000000, 0.055);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
 camera.position.z = 14;
 
 const core = new THREE.Mesh(
   new THREE.IcosahedronGeometry(4, 1),
-  new THREE.MeshBasicMaterial({ color: 0x39ff7a, wireframe: true, transparent: true, opacity: 0.4 })
+  new THREE.MeshBasicMaterial({ color: 0x39ff7a, wireframe: true, transparent: true, opacity: 0.18 })
 );
 scene.add(core);
 
@@ -26,19 +26,19 @@ const particlesGeo = new THREE.BufferGeometry();
 particlesGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 const particles = new THREE.Points(
   particlesGeo,
-  new THREE.PointsMaterial({ color: 0x1f8a45, size: 0.07, transparent: true, opacity: 0.8 })
+  new THREE.PointsMaterial({ color: 0x1f8a45, size: 0.06, transparent: true, opacity: 0.45 })
 );
 scene.add(particles);
 
 // Tactical grid floor and a radar ring around the core
-const grid = new THREE.GridHelper(80, 40, 0x39ff7a, 0x0d3a1c);
+const grid = new THREE.GridHelper(80, 40, 0x145a2a, 0x06180c);
 grid.position.y = -6;
 grid.material.transparent = true;
-grid.material.opacity = 0.35;
+grid.material.opacity = 0.3;
 scene.add(grid);
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(5.6, 5.7, 96),
-  new THREE.MeshBasicMaterial({ color: 0x39ff7a, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+  new THREE.MeshBasicMaterial({ color: 0x39ff7a, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
 );
 scene.add(ring);
 
@@ -64,7 +64,7 @@ function frame() {
   particles.rotation.y = t * 0.006;
   grid.position.z = (t * 0.3) % 2;          // slow forward motion over the grid
   ring.scale.setScalar(1 + ((t * 0.12) % 1) * 0.6);  // radar pulse, one every ~8 s
-  ring.material.opacity = 0.5 * (1 - ((t * 0.12) % 1));
+  ring.material.opacity = 0.25 * (1 - ((t * 0.12) % 1));
   camera.position.x += (mouse.x * 3 - camera.position.x) * 0.01;
   camera.position.y += (-mouse.y * 3 - camera.position.y) * 0.01;
   camera.lookAt(scene.position);
