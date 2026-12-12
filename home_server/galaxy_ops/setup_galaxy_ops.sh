@@ -5,7 +5,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-NAMES="galaxy.ops drive.galaxy.ops"
+NAMES="galaxy.ops drive.galaxy.ops hello.galaxy.ops"
 CERT_DIR=/etc/caddy/certs
 SITE=/etc/caddy/Caddyfile.d/galaxy.caddyfile
 MAIN=/etc/caddy/Caddyfile

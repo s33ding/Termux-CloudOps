@@ -9,13 +9,13 @@
 }
 
 # Hello world (nginx on the phone)
-galaxy.ops {
+hello.galaxy.ops {
 	import galaxy_tls
 	reverse_proxy {$PHONE_IP:192.168.15.30}:8080
 }
 
-# Drive: password-protected Downloads (nginx + Python on the phone)
-drive.galaxy.ops {
+# Main site = Drive: password-protected Downloads (nginx + Python + three.js on the phone)
+galaxy.ops, drive.galaxy.ops {
 	import galaxy_tls
 	reverse_proxy {$PHONE_IP:192.168.15.30}:8090 {
 		flush_interval -1
@@ -26,7 +26,7 @@ drive.galaxy.ops {
 }
 
 # http:// -> https://, only on this PC
-http://galaxy.ops, http://drive.galaxy.ops {
+http://galaxy.ops, http://drive.galaxy.ops, http://hello.galaxy.ops {
 	bind 127.0.0.1
 	redir https://{host}{uri} permanent
 }

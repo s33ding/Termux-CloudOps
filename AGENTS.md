@@ -69,7 +69,7 @@ Pitfalls:
 The `cannot get content of python-tkinter` exception during install is harmless.
 
 ## Home server
-- PC: https://galaxy.ops -> phone :8080 and https://drive.galaxy.ops -> phone :8090. Caddy (systemd) on 127.0.0.1:80/443,
+- PC: https://galaxy.ops and https://drive.galaxy.ops -> phone :8090 (Drive site), https://hello.galaxy.ops -> phone :8080. Caddy (systemd) on 127.0.0.1:80/443,
   mkcert certificate, `/etc/hosts` entry. Setup and undo: `home_server/galaxy_ops/setup_galaxy_ops.sh [--uninstall]`.
   Never commit or print the mkcert CA key (`mkcert -CAROOT`).
 - nginx serves a hello world page at `http://192.168.15.30:8080`. Files are in `home_server/`.

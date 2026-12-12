@@ -2,8 +2,9 @@
 
 | URL | Goes to (phone) |
 |---|---|
-| https://galaxy.ops | nginx hello world, `192.168.15.30:8080` |
-| https://drive.galaxy.ops | Drive (password-protected Downloads), `192.168.15.30:8090` |
+| https://galaxy.ops | **main site**: Drive (login, file manager, three.js background), `192.168.15.30:8090` |
+| https://drive.galaxy.ops | same Drive site (alias) |
+| https://hello.galaxy.ops | nginx hello world, `192.168.15.30:8080` |
 
 ```
 browser ──https──► Caddy on 127.0.0.1:443 (this PC, mkcert certificate) ──http──► phone 192.168.15.30:8080 / :8090
@@ -28,7 +29,7 @@ Steps the script does:
 3. Backs up `/etc/caddy/Caddyfile`, comments out Fedora's default `http://` site (it served a welcome page on port 80
    to the whole network), and adds `auto_https disable_redirects` (otherwise Caddy opens port 80 on all interfaces)
 4. Installs `galaxy.caddyfile` as `/etc/caddy/Caddyfile.d/galaxy.caddyfile` and validates the config
-5. Adds `127.0.0.1 galaxy.ops drive.galaxy.ops` to `/etc/hosts` (backup `/etc/hosts.bak-<time>`)
+5. Adds `127.0.0.1 galaxy.ops drive.galaxy.ops hello.galaxy.ops` to `/etc/hosts` (backup `/etc/hosts.bak-<time>`)
 6. `systemctl enable` and `restart caddy`, then checks both URLs
 
 ## Add a new name
