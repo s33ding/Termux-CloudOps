@@ -6,7 +6,8 @@
 #
 # Usage:
 #   ./ssh_con.sh                 # interactive shell
-#   ./ssh_con.sh 'uptime'        # run one command
+#   ./ssh_con.sh 'uptime'        # run one command (in bashrc mode: aliases + start folder)
+#   NO_BASHRC=1 ./ssh_con.sh cmd # run without loading ~/.bashrc
 #   ./ssh_con.sh --usb           # force USB
 #   ./ssh_con.sh --wifi          # force Wi-Fi
 #
@@ -29,7 +30,7 @@ mode=auto
 case "${1:-}" in
   --usb)  mode=usb;  shift ;;
   --wifi) mode=wifi; shift ;;
-  -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
 esac
 
 SSH_OPTS=(-p "$PHONE_PORT" -i "$SSH_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5
@@ -80,6 +81,12 @@ start_sshd_via_adb() {
 
 if host="$(find_host)" || { start_sshd_via_adb && host="$(find_host)"; }; then
   log "connecting to $PHONE_USER@$host:$PHONE_PORT"
+  if [ $# -gt 0 ] && [ "${NO_BASHRC:-0}" != 1 ]; then
+    # Run commands in "bashrc mode": load ~/.bashrc (aliases, ssh-agent, services, start folder)
+    # the same way as an interactive session. PS1 is set because the bashrc returns early without it.
+    # NO_BASHRC=1 ./ssh_con.sh 'cmd' skips this.
+    exec ssh "${SSH_OPTS[@]}" "$PHONE_USER@$host" "bash -c $(printf '%q' "PS1=ssh_con; shopt -s expand_aliases; . ~/.bashrc"$'\n'"$*")"
+  fi
   exec ssh "${SSH_OPTS[@]}" "$PHONE_USER@$host" "$@"
 fi
 
