@@ -59,14 +59,14 @@ resize();
 const clock = new THREE.Clock();
 function frame() {
   const t = clock.getElapsedTime();
-  core.rotation.x = t * 0.15;
-  core.rotation.y = t * 0.2;
-  particles.rotation.y = t * 0.02;
-  grid.position.z = (t * 1.5) % 2;          // slow forward motion over the grid
-  ring.scale.setScalar(1 + ((t * 0.4) % 1) * 0.6);   // radar pulse
-  ring.material.opacity = 0.5 * (1 - ((t * 0.4) % 1));
-  camera.position.x += (mouse.x * 4 - camera.position.x) * 0.03;
-  camera.position.y += (-mouse.y * 4 - camera.position.y) * 0.03;
+  core.rotation.x = t * 0.04;   // slow: about 1/4 of the first version
+  core.rotation.y = t * 0.06;
+  particles.rotation.y = t * 0.006;
+  grid.position.z = (t * 0.3) % 2;          // slow forward motion over the grid
+  ring.scale.setScalar(1 + ((t * 0.12) % 1) * 0.6);  // radar pulse, one every ~8 s
+  ring.material.opacity = 0.5 * (1 - ((t * 0.12) % 1));
+  camera.position.x += (mouse.x * 3 - camera.position.x) * 0.01;
+  camera.position.y += (-mouse.y * 3 - camera.position.y) * 0.01;
   camera.lookAt(scene.position);
   renderer.render(scene, camera);
 }

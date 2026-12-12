@@ -83,7 +83,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px 
 .login .muted { letter-spacing: .14em; font-size: .72rem; }
 .login form { display: grid; gap: .75rem; margin-top: 1.5rem; }
 .login button[type=submit] { justify-content: center; padding: .75rem; }
-.blink { animation: blink 1s steps(1) infinite; }
+.blink { animation: blink 1.6s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .password-field { position: relative; }
 .password-field input { padding-right: 2.8rem; letter-spacing: .2em; }
@@ -194,7 +194,7 @@ tr:hover .row-actions, .row-actions:focus-within { opacity: 1; }
 }
 .statusbar .grow { flex: 1; }
 #zulu { color: var(--accent); font-variant-numeric: tabular-nums; }
-.dot { display: inline-block; width: 7px; height: 7px; background: var(--accent); margin-right: .35rem; box-shadow: 0 0 8px var(--accent); animation: blink 2s steps(1) infinite; }
+.dot { display: inline-block; width: 7px; height: 7px; background: var(--accent); margin-right: .35rem; box-shadow: 0 0 8px var(--accent); animation: blink 4s steps(1) infinite; }
 
 /* ---------- drop overlay ---------- */
 .drop-overlay {
