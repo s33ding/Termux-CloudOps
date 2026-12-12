@@ -6,6 +6,7 @@
 | `configuring_termux.sh` | Original setup: python, pip, awscli, `aws configure`, vim, openssh. |
 | `create_bashrc.sh` + `my_bashrc.txt` | Install the custom `~/.bashrc`. |
 | `ssh-on.sh` / `ssh-off.sh` | Turn sshd on (kept alive by termux-services) or off. Copied to the start folder (Downloads). |
+| `install_postgres.sh` | PostgreSQL 18 on localhost:5432, kept running by termux-services. See below. |
 | `con_termux.sh` | Print the SSH command from a JSON file pointed to by `$TERMUX_CRED`. |
 
 ```
@@ -66,6 +67,26 @@ bash /storage/emulated/0/Download/ssh-on.sh
 ```
 Check: `sv status sshd` (inside Termux). If you turn sshd off, `../ssh_con.sh` can still bring it back over USB,
 because it types `sshd` into Termux through adb.
+
+## PostgreSQL (`install_postgres.sh`)
+```
+bash install_postgres.sh     # in Termux; safe to re-run, never touches an existing database
+```
+- Data in `$PREFIX/var/lib/postgresql`. termux-services runs it (`sv status|up|down postgres`) and restarts it if it dies.
+- Listens on `127.0.0.1:5432` only, so the home network cannot reach it.
+- `psql` uses the Unix socket with no password (only the Termux user can open the socket).
+- `psql -h localhost` and apps (Python `psycopg`, pandas `read_sql`) use TCP with the password in `~/.pgpass` (mode 600).
+  Read it with `cut -d: -f5 ~/.pgpass` when an app needs it.
+- A database named after the Termux user (`whoami`) is created, so plain `psql` opens it.
+- From the PC, through an SSH tunnel (nothing opened on the network):
+  ```
+  ssh -N -L 15432:localhost:5432 termux &
+  psql -h localhost -p 15432 -U u0_a183 u0_a183
+  ```
+- Backup: `pg_dumpall -h $PREFIX/tmp | gzip > /storage/emulated/0/Download/pg-$(date +%F).sql.gz`,
+  then `aws s3 cp` it to `s3://s33ding-termux/backups/`.
+- Pitfall: when the service folder exists, runsv starts postgres on an empty data folder and `initdb` then fails with
+  `lock file "postmaster.pid" already exists`. The script runs `sv down postgres` before `initdb` to avoid that.
 
 ## Phone screen without the cable (`../screen_wifi.sh`, run on the PC)
 ```

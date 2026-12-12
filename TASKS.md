@@ -21,6 +21,7 @@ Not packaged in Termux: tailscale, terraform, ansible (ansible installs with pip
 - [ ] Add a GitHub Actions workflow: shellcheck and ansible-lint on every push.
 
 ## Done outside the phases
+- [x] PostgreSQL 18 on the phone (localhost only, supervised). See `termux/install_postgres.sh`.
 - [x] Drive: password-protected Downloads (Python backend + static site + three.js) on port 8090. See `home_server/drive/`.
 
 ## Phase 3: Exposure and remote access (status: todo, needs a decision)
