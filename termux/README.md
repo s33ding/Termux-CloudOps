@@ -113,14 +113,14 @@ bash install_seaweedfs.sh    # in Termux; safe to re-run (keeps data and keys)
   aws --endpoint-url http://127.0.0.1:8333 s3 mb s3://my-bucket
   aws --endpoint-url http://127.0.0.1:8333 s3 cp file.txt s3://my-bucket/
   ```
-- AWS CLI profile `seaweedfs` (in Termux `~/.aws/config` and `credentials`, endpoint `http://127.0.0.1:8333`,
+- AWS CLI profile `home` (in Termux `~/.aws/config` and `credentials`, endpoint `http://127.0.0.1:8333`,
   path-style addressing). `[default]` stays the real AWS `termux` user:
   ```
-  aws --profile seaweedfs s3 ls                 # SeaweedFS on the phone
+  aws --profile home s3 ls                      # SeaweedFS on the phone
   aws s3 ls s3://s33ding-termux                 # real AWS
-  export AWS_PROFILE=seaweedfs                  # make SeaweedFS the default for this shell
+  export AWS_PROFILE=home                       # make SeaweedFS the default for this shell
   ```
-  Python: `boto3.Session(profile_name="seaweedfs").client("s3")` (boto3 reads `endpoint_url` from the profile).
+  Python: `boto3.Session(profile_name="home").client("s3")` (boto3 reads `endpoint_url` from the profile).
 - From the PC (SSH tunnel, nothing opened on the network):
   `ssh -N -L 8333:localhost:8333 -L 8888:localhost:8888 termux &`, then use `http://localhost:8333` as the S3 endpoint
   and `http://localhost:8888` for the filer UI.
