@@ -78,6 +78,7 @@ The `cannot get content of python-tkinter` exception during install is harmless.
   `~/.config/drive/config.json`. Commands: `drive-start|stop|restart|passwd`. Deploy changes with:
   `scp -r home_server/drive termux:~/drive-src && ssh termux 'bash ~/drive-src/setup_drive.sh'`.
   Never print or commit the password. `drive-passwd` makes a new one if the user lost it.
+  The hash is in PostgreSQL `drive.auth` (`auth_store: postgres` in config.json). Do not read the user's password files.
 - Web root: `$PREFIX/share/nginx/html`. Config: `$PREFIX/etc/nginx/nginx.conf`.
 - Termux has no root, so only ports >= 1024 work.
 - After a reboot, opening the Termux app once starts sshd, nginx and Drive (via `~/.bashrc`).

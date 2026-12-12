@@ -26,12 +26,19 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 | `drive-start` / `drive-stop` / `drive-restart` | Control the backend (`~/.local/share/drive/server.pid`, log in `server.log`) |
 | `drive-passwd` | New random password (printed once) |
 | `drive-passwd --ask` | Type your own password |
+| `drive-passwd --file p.txt` | Use the first line of a file (delete the file afterwards) |
+| `drive-passwd --store postgres` | Keep the hash in PostgreSQL (`drive.auth`), remembered in config.json. `--store file` goes back |
 | `drive-passwd --root /path` | Serve another folder |
 
 `~/.bashrc` runs `drive-start` when Termux opens.
 
 ## Security
-- Only a PBKDF2-SHA256 hash (300k iterations, random salt) is stored, in `~/.config/drive/config.json` (mode 600).
+- Only a PBKDF2-SHA256 hash (300k iterations, random salt) is stored, never the password.
+  Current setup: in PostgreSQL, table `drive.auth` in the `u0_a183` database (one row: salt, iterations, hash, updated_at).
+  `pg_auth.py` talks to it with `psql` over the Unix socket (no Python driver needed).
+  The server reads it on every login, so `drive-passwd` works without a restart. If PostgreSQL is down, logins are
+  refused (401) and the site still loads.
+  With `--store file`, the hash is kept in `~/.config/drive/config.json` (mode 600) instead.
 - Session: random token in an `HttpOnly; SameSite=Strict` cookie, valid 12 h, kept in memory (a restart logs everyone out).
 - 5 wrong passwords from one IP in 5 minutes returns 429.
 - Paths are resolved inside the served folder. `../` returns 403.

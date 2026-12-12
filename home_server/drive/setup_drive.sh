@@ -13,7 +13,7 @@ pkg install -y python nginx curl >/dev/null
 
 echo "== Copying app to $APP"
 mkdir -p "$APP"
-cp "$here/server.py" "$here/set_password.py" "$APP/"
+cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$APP/"
 rm -rf "$APP/static.new" && cp -r "$here/static" "$APP/static.new"
 
 echo "== Downloading three.js $THREE_VERSION (checksum from the npm registry)"

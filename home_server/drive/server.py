@@ -13,6 +13,7 @@ Endpoints (all under /api, all except /api/login need the session cookie):
   DELETE /api/files?path=f     delete a file or an empty folder
 
 Config: ~/.config/drive/config.json  (created by set_password.py)
+Password hash: PostgreSQL table drive.auth when "auth_store" is "postgres" (see pg_auth.py)
 """
 import hashlib
 import hmac
@@ -29,6 +30,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 CONFIG_PATH = Path(os.environ.get("DRIVE_CONFIG", Path.home() / ".config/drive/config.json"))
 SESSION_TTL = 12 * 3600
 COOKIE = "drive_session"
@@ -41,11 +44,24 @@ lock = threading.Lock()
 failed: dict[str, list[float]] = {}  # ip -> timestamps of failed logins
 
 
+def load_auth() -> dict:
+    """Password hash: from PostgreSQL (auth_store = "postgres") or from config.json."""
+    if config.get("auth_store") == "postgres":
+        import pg_auth  # next to this file
+        return pg_auth.load()
+    return config
+
+
 def check_password(password: str) -> bool:
+    try:
+        auth = load_auth()  # read on every login, so a new password works without a restart
+    except Exception as e:  # database down: refuse logins, keep serving the rest
+        sys.stderr.write(f"auth store error: {e}\n")
+        return False
     digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), bytes.fromhex(config["salt"]), config["iterations"]
+        "sha256", password.encode(), bytes.fromhex(auth["salt"]), auth["iterations"]
     )
-    return hmac.compare_digest(digest.hex(), config["hash"])
+    return hmac.compare_digest(digest.hex(), auth["hash"])
 
 
 def safe_path(rel: str) -> Path:
