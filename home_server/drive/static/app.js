@@ -170,6 +170,7 @@ function go(store, path) {
 addEventListener("hashchange", () => { if (!$("app").hidden) load(); });
 
 function renderStores() {
+  $("stores").hidden = state.stores.length < 2;   // no tabs when only Downloads is available
   $("stores").replaceChildren(...state.stores.map((s) =>
     el("button", {
       className: `tab${s.id === state.store ? " active" : ""}`,

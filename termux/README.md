@@ -7,7 +7,7 @@
 | `create_bashrc.sh` + `my_bashrc.txt` | Install the custom `~/.bashrc`. |
 | `ssh-on.sh` / `ssh-off.sh` | Turn sshd on (kept alive by termux-services) or off. Copied to the start folder (Downloads). |
 | `install_postgres.sh` | PostgreSQL 18 on localhost:5432, kept running by termux-services. See below. |
-| `install_seaweedfs.sh` | SeaweedFS (S3-compatible object storage + filer), localhost only, kept running by termux-services. See below. |
+| `install_seaweedfs.sh` | SeaweedFS (S3-compatible object storage + filer). Currently **uninstalled**; `--uninstall` removes it. See below. |
 | `con_termux.sh` | Print the SSH command from a JSON file pointed to by `$TERMUX_CRED`. |
 
 ```
@@ -90,6 +90,10 @@ bash install_postgres.sh     # in Termux; safe to re-run, never touches an exist
   `lock file "postmaster.pid" already exists`. The script runs `sv down postgres` before `initdb` to avoid that.
 
 ## SeaweedFS (`install_seaweedfs.sh`)
+> **Status: uninstalled from the phone** (no data was stored in it). The script stays here to reinstall it:
+> `bash install_seaweedfs.sh`. Remove again with `bash install_seaweedfs.sh --uninstall`.
+> To show it in the Drive again, add `"seaweed_filer": "http://127.0.0.1:8888"` to `~/.config/drive/config.json` and run `drive-restart`.
+
 Self-hosted S3-compatible storage on the phone. It's not packaged in Termux, so the script downloads the official
 `linux_arm64` build (version in `SEAWEED_VERSION`, default 4.57), checks its `.md5`, and installs `$PREFIX/bin/weed`.
 

@@ -16,7 +16,7 @@ hello.galaxy.ops {
 }
 
 # Main site = Drive: password-protected Downloads (nginx + Python + three.js on the phone)
-galaxy.ops, drive.galaxy.ops {
+galaxy.ops, drive.galaxy.ops, https://{$LAN_IP:192.168.15.13} {
 	import galaxy_tls
 	reverse_proxy {$PHONE_IP:192.168.15.30}:8090 {
 		flush_interval -1
@@ -27,7 +27,7 @@ galaxy.ops, drive.galaxy.ops {
 }
 
 # http:// -> https://
-http://galaxy.ops, http://drive.galaxy.ops, http://hello.galaxy.ops {
+http://galaxy.ops, http://drive.galaxy.ops, http://hello.galaxy.ops, http://{$LAN_IP:192.168.15.13} {
 	bind 127.0.0.1 {$LAN_IP:192.168.15.13}
 	redir https://{host}{uri} permanent
 }

@@ -28,7 +28,7 @@ sudo dnf install -y caddy mkcert nss-tools >/dev/null
 echo "== local CA (mkcert) and certificate for galaxy.ops, *.galaxy.ops"
 mkcert -install
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-mkcert -cert-file "$tmp/galaxy.ops.pem" -key-file "$tmp/galaxy.ops-key.pem" galaxy.ops '*.galaxy.ops'
+mkcert -cert-file "$tmp/galaxy.ops.pem" -key-file "$tmp/galaxy.ops-key.pem" galaxy.ops '*.galaxy.ops' "${LAN_IP:-192.168.15.13}"
 sudo mkdir -p "$CERT_DIR"
 sudo install -o root -g caddy -m 640 "$tmp/galaxy.ops.pem" "$tmp/galaxy.ops-key.pem" "$CERT_DIR/"
 

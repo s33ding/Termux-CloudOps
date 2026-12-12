@@ -2,8 +2,8 @@
 """Drive backend: password-protected file API (stdlib only) for two storages:
 
   local    the phone's Downloads folder ("root" in config.json)
-  seaweed  SeaweedFS through its filer HTTP API (default http://127.0.0.1:8888), including the
-           S3 buckets under /buckets. The browser never talks to SeaweedFS directly.
+  seaweed  optional: SeaweedFS through its filer HTTP API, when config.json has "seaweed_filer"
+           (e.g. "http://127.0.0.1:8888"), including the S3 buckets under /buckets.
 
 Runs behind nginx, which serves the static site and proxies /api/ here.
 
@@ -403,8 +403,9 @@ class SeaweedStore:
         self.call("DELETE", path, {"recursive": "true"})
 
 
-STORES = {s.id: s for s in (LocalStore(config["root"]),
-                            SeaweedStore(config.get("seaweed_filer", "http://127.0.0.1:8888")))}
+# SeaweedFS is optional: only offered when config.json has "seaweed_filer" (e.g. "http://127.0.0.1:8888")
+STORES = {s.id: s for s in [LocalStore(config["root"])]
+          + ([SeaweedStore(config["seaweed_filer"])] if config.get("seaweed_filer") else [])}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -582,6 +583,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     host = config.get("bind", "127.0.0.1")
     port = int(config.get("port", 5000))
-    print(f"drive: local={STORES['local'].root} seaweed={config.get('seaweed_filer', 'http://127.0.0.1:8888')} "
+    print(f"drive: local={STORES['local'].root} seaweed={config.get('seaweed_filer') or 'off'} "
           f"on {host}:{port}", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()

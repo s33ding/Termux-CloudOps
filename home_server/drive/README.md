@@ -6,7 +6,7 @@ backend (standard library only) with two storages, picked with the tabs at the t
 | Tab | Storage |
 |---|---|
 | 📱 Downloads | the phone's `/storage/emulated/0/Download` |
-| 🌱 SeaweedFS | SeaweedFS through its filer (`127.0.0.1:8888`), with the S3 buckets in `buckets/` |
+| SeaweedFS (optional, currently off) | SeaweedFS through its filer (`127.0.0.1:8888`), with the S3 buckets in `buckets/`. Shown only when config.json has `"seaweed_filer"` |
 
 ```
 browser ──► nginx :8090 ──► static/        (site + three.js in static/vendor)

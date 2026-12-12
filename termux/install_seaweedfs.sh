@@ -5,6 +5,7 @@
 # One `weed server` process: master 9333, volume 8081 (8080 is nginx), filer 8888, S3 8333.
 # Everything binds 127.0.0.1. Reach it from the PC with an SSH tunnel.
 # S3 needs access keys: generated into ~/.config/seaweedfs/s3.json (mode 600, never printed).
+# Remove everything (service, binary, data, keys): bash install_seaweedfs.sh --uninstall
 set -euo pipefail
 
 VERSION="${SEAWEED_VERSION:-4.57}"
@@ -15,6 +16,16 @@ BIN="$PREFIX/bin/weed"
 DATA="$HOME/seaweedfs"
 CONF="$HOME/.config/seaweedfs"
 SVC="$SVDIR/seaweedfs"
+
+if [ "${1:-}" = "--uninstall" ]; then
+  # Stops the service and deletes the binary, ALL SeaweedFS data (~/seaweedfs) and the S3 keys.
+  sv down seaweedfs 2>/dev/null || true
+  sv-disable seaweedfs 2>/dev/null || true
+  for _ in $(seq 1 20); do pgrep -x weed >/dev/null || break; sleep 1; done   # shutdown takes ~10 s
+  rm -rf "$SVC" "$BIN" "$DATA" "$CONF" "$PREFIX"/tmp/seaweedfs-*.sock
+  echo "SeaweedFS removed. Also remove the [home] profile from ~/.aws/credentials and ~/.aws/config if you added it."
+  exit 0
+fi
 
 pkg install -y termux-services curl python >/dev/null
 
