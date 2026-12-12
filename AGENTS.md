@@ -1,0 +1,73 @@
+# AGENTS.md
+
+Notes for AI agents (Kiro, Claude, etc.) working on this repo and on Roberto's phone.
+Read this first. It tells you how to get a shell inside Termux without asking the user to type.
+
+## Environment
+- PC: Fedora Linux x86_64, KDE (Konsole, also `ptyxis`), Wayland. Installed: `adb`, `scrcpy`, `gh` (account `s33ding`, SSH).
+- Phone: Samsung Galaxy A9 2016, `SM-A910F`, serial `b2c95802`, Android 8.0.0, arm64-v8a.
+- Phone Wi-Fi IP on the home network: `192.168.15.30` (DHCP, may change: check with `ip -4 addr show wlan0`).
+- Termux: F-Droid build 0.118.3 (`com.termux`), plus Termux:API (`com.termux.api`). User `u0_a183`.
+- Termux has **no storage permission** (cannot read `/sdcard`).
+- The user often runs `scrcpy -w` and watches the phone screen live.
+- The user writes in Portuguese (BR) and English. The phone keyboard is Português (BR).
+
+## 1. Fast path: SSH into Termux (preferred)
+The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd listens on port 8022.
+
+```bash
+adb forward tcp:8022 tcp:8022              # over USB
+ssh -p 8022 localhost 'whoami'             # -> u0_a183
+# or over Wi-Fi without USB:
+ssh -p 8022 192.168.15.30
+```
+
+If the connection is refused, sshd is not running (for example after a reboot). Start it with
+the typing method below: type `sshd` and press Enter.
+
+## 2. Fallback: type into Termux through adb
+`adb shell` runs as `shell`, not as Termux. `run-as com.termux` does not work (release build).
+
+```bash
+adb shell input keyevent 224                                  # wake screen
+adb shell am start -n com.termux/.app.TermuxActivity          # open Termux
+sleep 3
+adb shell "input text 'sshd'"                                 # spaces must be written as %s
+adb shell input keyevent 66                                   # Enter
+adb exec-out screencap -p > /tmp/phone.png                    # check the result
+```
+
+Rules for `input text`: write each space as `%s`, wrap the string in single quotes inside
+`adb shell "..."`, and avoid `"`, `` ` ``, `$`, `(`, `\`. `&&`, `>`, `~`, `:`, `=` work.
+Use it only to bootstrap, then switch to SSH.
+
+## Installed in Termux
+Full `pkg upgrade` done, plus: `openssh git curl wget python nano jq termux-api android-tools nginx`.
+Reproduce on a fresh Termux with `android_tools/adb/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
+
+Known pitfall: installing a package on an outdated Termux fails with
+`CANNOT LINK EXECUTABLE ... cannot locate symbol "_ZNSt6__ndk1..."`. Fix it with
+`pkg upgrade -y -o Dpkg::Options::=--force-confnew`, then reinstall.
+The `cannot get content of python-tkinter` exception during install is harmless.
+
+## Home server
+- nginx serves a hello world page at `http://192.168.15.30:8080`. Files are in `home_server/`.
+- Web root: `$PREFIX/share/nginx/html`. Config: `$PREFIX/etc/nginx/nginx.conf`.
+- Termux has no root, so only ports >= 1024 work.
+- `termux-wake-lock` is on. After a reboot nothing restarts itself: run `sshd; nginx`.
+  To automate this, install Termux:Boot from F-Droid and add a script in `~/.termux/boot/` (ask the user first).
+
+## adb from Termux to the same phone
+Android 8 has no Wireless debugging. From the PC, after each phone reboot: `adb tcpip 5555`.
+Then in Termux: `adb connect localhost:5555` and accept the prompt on the phone.
+
+## Repo layout
+- `android_tools/`: adb (PC and Termux), scrcpy (PC) and uad-ng (PC) installers.
+- `home_server/`: nginx hello world on Termux.
+- `aws/`, `iot/`, `configuring_termux/`: the original Termux to AWS project.
+
+## Cautions
+- Ask before: `git push` (public repo), exposing ports to the internet (router port forwarding),
+  granting permissions, uninstalling apps on the phone.
+- UAD-ng: suggest only **Recommended** packages.
+- Never commit private keys or tokens. Only public keys belong in `authorized_keys`.
