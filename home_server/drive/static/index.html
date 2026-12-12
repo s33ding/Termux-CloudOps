@@ -2,8 +2,10 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drive · Termux</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07090f">
+  <title>Drive · galaxy.ops</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌌</text></svg>">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
@@ -12,33 +14,97 @@
 <body>
   <canvas id="bg" aria-hidden="true"></canvas>
 
-  <main id="login" class="card" hidden>
-    <h1>Drive</h1>
-    <p class="muted">Downloads do celular</p>
+  <!-- ===================== login ===================== -->
+  <main id="login" class="card login" hidden>
+    <h1>🌌 Drive</h1>
+    <p class="muted">galaxy.ops · arquivos do celular</p>
     <form id="login-form">
-      <input id="password" type="password" placeholder="Senha" autocomplete="current-password" required autofocus>
-      <button type="submit">Entrar</button>
+      <div class="password-field">
+        <input id="password" type="password" placeholder="Senha" autocomplete="current-password" required autofocus>
+        <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">👁</button>
+      </div>
+      <button type="submit" id="login-btn">Entrar</button>
     </form>
     <p id="login-error" class="error" role="alert"></p>
   </main>
 
-  <main id="app" class="card wide" hidden>
-    <header>
-      <nav id="crumbs" aria-label="Pasta atual"></nav>
+  <!-- ===================== app ===================== -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">🌌 <span>Drive</span></div>
+      <nav id="stores" class="tabs" aria-label="Armazenamento"></nav>
+      <div class="search">
+        <input id="search" type="search" placeholder="Buscar nesta pasta  ( / )" aria-label="Buscar nesta pasta">
+      </div>
       <div class="actions">
-        <label class="button">Enviar<input id="file-input" type="file" multiple hidden></label>
-        <button id="mkdir" class="secondary">Nova pasta</button>
-        <button id="logout" class="secondary">Sair</button>
+        <label class="button" title="Enviar arquivos">⬆ Enviar<input id="file-input" type="file" multiple hidden></label>
+        <button id="mkdir" class="secondary" title="Nova pasta">＋ Pasta</button>
+        <button id="logout" class="secondary" title="Sair">Sair</button>
       </div>
     </header>
-    <div id="drop" class="drop">Arraste arquivos aqui para enviar</div>
-    <ul id="uploads"></ul>
-    <table>
-      <thead><tr><th>Nome</th><th class="num">Tamanho</th><th class="num">Modificado</th><th></th></tr></thead>
-      <tbody id="files"></tbody>
-    </table>
-    <p id="disk" class="muted"></p>
-  </main>
+
+    <main class="content">
+      <div class="pathbar">
+        <button id="up" class="icon-btn" title="Pasta acima (Backspace)" aria-label="Pasta acima">⬆</button>
+        <nav id="crumbs" aria-label="Pasta atual"></nav>
+        <span id="count" class="muted"></span>
+      </div>
+
+      <div id="disk" class="disk" hidden>
+        <div class="disk-bar"><div id="disk-used"></div></div>
+        <span id="disk-text" class="muted"></span>
+      </div>
+
+      <ul id="uploads" class="uploads"></ul>
+
+      <div class="table-wrap">
+        <table id="table">
+          <thead>
+            <tr>
+              <th data-sort="name" class="sortable">Nome <span class="arrow"></span></th>
+              <th data-sort="size" class="sortable num">Tamanho <span class="arrow"></span></th>
+              <th data-sort="mtime" class="sortable num col-date">Modificado <span class="arrow"></span></th>
+              <th class="col-actions"><span class="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody id="files"></tbody>
+        </table>
+        <div id="state" class="state" hidden></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- drop overlay -->
+  <div id="drop" class="drop-overlay" hidden><div>Solte para enviar para <b id="drop-target"></b></div></div>
+
+  <!-- generic dialog (prompt / confirm) -->
+  <dialog id="dialog" class="modal">
+    <form method="dialog" id="dialog-form">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-text" class="muted"></p>
+      <input id="dialog-input" autocomplete="off">
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary" formnovalidate>Cancelar</button>
+        <button value="ok" id="dialog-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- preview -->
+  <dialog id="preview" class="modal preview">
+    <header>
+      <span id="preview-name"></span>
+      <div class="preview-actions">
+        <button id="preview-prev" class="icon-btn" title="Anterior (←)" aria-label="Anterior">‹</button>
+        <button id="preview-next" class="icon-btn" title="Próximo (→)" aria-label="Próximo">›</button>
+        <a id="preview-download" class="button small" title="Baixar">⬇ Baixar</a>
+        <button id="preview-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+      </div>
+    </header>
+    <div id="preview-body"></div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script type="module" src="bg.js"></script>
   <script type="module" src="app.js"></script>

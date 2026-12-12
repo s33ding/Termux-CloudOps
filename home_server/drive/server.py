@@ -1,30 +1,42 @@
 #!/usr/bin/env python3
-"""Drive backend: password-protected file API for one folder (stdlib only).
+"""Drive backend: password-protected file API (stdlib only) for two storages:
+
+  local    the phone's Downloads folder ("root" in config.json)
+  seaweed  SeaweedFS through its filer HTTP API (default http://127.0.0.1:8888), including the
+           S3 buckets under /buckets. The browser never talks to SeaweedFS directly.
 
 Runs behind nginx, which serves the static site and proxies /api/ here.
 
-Endpoints (all under /api, all except /api/login need the session cookie):
-  POST   /api/login            {"password": "..."}  -> sets session cookie
+Endpoints (all under /api, all except /api/login need the session cookie).
+Every file endpoint takes store=local|seaweed (default local) and path relative to the store root.
+  POST   /api/login                         {"password": "..."}  -> sets session cookie
   POST   /api/logout
-  GET    /api/files?path=dir   list a folder
-  GET    /api/download?path=f  download a file
-  PUT    /api/upload?path=dir&name=f   raw request body = file content
+  GET    /api/stores                        available storages
+  GET    /api/files?path=dir                list a folder
+  GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
+  PUT    /api/upload?path=dir&name=f        raw request body = file content
   POST   /api/mkdir?path=dir&name=d
-  DELETE /api/files?path=f     delete a file or an empty folder
+  POST   /api/rename?path=f&name=new        rename inside the same folder
+  DELETE /api/files?path=f                  delete a file or folder (local: only empty folders)
 
 Config: ~/.config/drive/config.json  (created by set_password.py)
 Password hash: PostgreSQL table drive.auth when "auth_store" is "postgres" (see pg_auth.py)
 """
 import hashlib
 import hmac
+import http.client
 import json
+import mimetypes
 import os
+import posixpath
+import re
 import secrets
 import shutil
 import sys
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,12 +50,20 @@ COOKIE = "drive_session"
 CHUNK = 1024 * 1024
 
 config = json.loads(CONFIG_PATH.read_text())
-ROOT = Path(config["root"]).resolve()
 sessions: dict[str, float] = {}
 lock = threading.Lock()
 failed: dict[str, list[float]] = {}  # ip -> timestamps of failed logins
 
+for ext, mime in ((".md", "text/markdown"), (".log", "text/plain"), (".yaml", "text/yaml"),
+                  (".yml", "text/yaml"), (".webp", "image/webp"), (".mkv", "video/x-matroska")):
+    mimetypes.add_type(mime, ext)
 
+
+class Unavailable(Exception):
+    """Storage backend not reachable."""
+
+
+# ---------------------------------------------------------------- auth
 def load_auth() -> dict:
     """Password hash: from PostgreSQL (auth_store = "postgres") or from config.json."""
     if config.get("auth_store") == "postgres":
@@ -64,44 +84,348 @@ def check_password(password: str) -> bool:
     return hmac.compare_digest(digest.hex(), auth["hash"])
 
 
-def safe_path(rel: str) -> Path:
-    """Resolve a user path inside ROOT, refusing anything that escapes it."""
-    p = (ROOT / rel.lstrip("/")).resolve()
-    if p != ROOT and ROOT not in p.parents:
-        raise PermissionError("path outside root")
-    return p
-
-
+# ---------------------------------------------------------------- helpers
 def safe_name(name: str) -> str:
     name = os.path.basename(name.replace("\\", "/")).strip()
-    if name in ("", ".", ".."):
+    if name in ("", ".", "..") or "\x00" in name:
         raise ValueError("bad name")
     return name
 
 
-def unique(target: Path) -> Path:
-    if not target.exists():
-        return target
-    stem, suffix, i = target.stem, target.suffix, 1
-    while (candidate := target.with_name(f"{stem} ({i}){suffix}")).exists():
-        i += 1
-    return candidate
+def with_suffix_number(name: str, i: int) -> str:
+    stem, dot, ext = name.rpartition(".")
+    if not dot or not stem:
+        return f"{name} ({i})"
+    return f"{stem} ({i}).{ext}"
 
 
+def content_headers(name: str, inline: bool) -> dict:
+    """Content-Type / Disposition for a download. Inline previews only for types that cannot run
+    script on this origin: images (not SVG), audio, video, PDF; any text is sent as text/plain."""
+    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    csp = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
+    if inline:
+        if mime.startswith("text/") or mime in ("application/json", "application/xml", "application/x-sh",
+                                                 "application/javascript", "image/svg+xml"):
+            mime = "text/plain; charset=utf-8"
+        elif mime == "application/pdf":
+            csp = None  # Chrome's PDF viewer refuses sandboxed documents; PDF cannot reach the page
+        elif not mime.startswith(("image/", "video/", "audio/")):
+            inline = False
+    if not inline:
+        mime = "application/octet-stream"
+    quoted = urllib.parse.quote(name)
+    headers = {
+        "Content-Type": mime,
+        "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quoted}",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-cache",
+    }
+    if csp:
+        headers["Content-Security-Policy"] = csp
+    return headers
+
+
+def parse_range(header: str | None, size: int):
+    """Single 'bytes=a-b' range -> (start, end) inclusive, or None for the whole file."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
+    if not m or size == 0:
+        return None
+    a, b = m.groups()
+    if a == "":
+        start, end = max(0, size - int(b or 0)), size - 1
+    else:
+        start, end = int(a), min(int(b) if b else size - 1, size - 1)
+    if start > end or start >= size:
+        raise ValueError("range not satisfiable")
+    return start, end
+
+
+# ---------------------------------------------------------------- local folder
+class LocalStore:
+    id, label = "local", "Downloads"
+
+    def __init__(self, root: str):
+        self.root = Path(root).resolve()
+
+    def resolve(self, rel: str) -> Path:
+        p = (self.root / rel.lstrip("/")).resolve()
+        if p != self.root and self.root not in p.parents:
+            raise PermissionError("path outside root")
+        return p
+
+    def list(self, rel: str) -> dict:
+        folder = self.resolve(rel)
+        if not folder.is_dir():
+            raise FileNotFoundError
+        items = []
+        for entry in os.scandir(folder):
+            if entry.name.startswith(".") and entry.name.endswith(".part"):
+                continue
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            items.append({"name": entry.name, "dir": entry.is_dir(),
+                          "size": 0 if entry.is_dir() else st.st_size, "mtime": int(st.st_mtime)})
+        usage = shutil.disk_usage(self.root)
+        return {"items": items, "disk": {"total": usage.total, "free": usage.free}}
+
+    def download(self, h: "Handler", rel: str, inline: bool):
+        f = self.resolve(rel)
+        if not f.is_file():
+            raise FileNotFoundError
+        size = f.stat().st_size
+        rng = parse_range(h.headers.get("Range"), size)
+        start, end = rng or (0, size - 1)
+        length = max(0, end - start + 1)
+        h.send_response(HTTPStatus.PARTIAL_CONTENT if rng else HTTPStatus.OK)
+        for k, v in content_headers(f.name, inline).items():
+            h.send_header(k, v)
+        h.send_header("Accept-Ranges", "bytes")
+        h.send_header("Content-Length", str(length))
+        if rng:
+            h.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        h.end_headers()
+        with f.open("rb") as fh:
+            fh.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = fh.read(min(CHUNK, remaining))
+                if not chunk:
+                    break
+                h.wfile.write(chunk)
+                remaining -= len(chunk)
+
+    def upload(self, h: "Handler", rel: str, name: str, length: int) -> str:
+        folder = self.resolve(rel)
+        if not folder.is_dir():
+            raise FileNotFoundError
+        if length > shutil.disk_usage(self.root).free - 200 * 1024 * 1024:
+            raise OSError("not enough free space")
+        name, i = safe_name(name), 0
+        target = folder / name
+        while target.exists():
+            i += 1
+            target = folder / with_suffix_number(name, i)
+        tmp = target.with_name(f".{target.name}.part")
+        try:
+            with tmp.open("wb") as out:
+                remaining = length
+                while remaining > 0:
+                    chunk = h.rfile.read(min(CHUNK, remaining))
+                    if not chunk:
+                        raise ValueError("upload interrupted")
+                    out.write(chunk)
+                    remaining -= len(chunk)
+            tmp.rename(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return target.name
+
+    def mkdir(self, rel: str, name: str):
+        (self.resolve(rel) / safe_name(name)).mkdir()
+
+    def rename(self, rel: str, name: str) -> str:
+        src = self.resolve(rel)
+        if src == self.root or not src.exists():
+            raise FileNotFoundError
+        dst = src.with_name(safe_name(name))
+        if dst.exists():
+            raise FileExistsError
+        src.rename(dst)
+        return dst.name
+
+    def delete(self, rel: str):
+        p = self.resolve(rel)
+        if p == self.root:
+            raise PermissionError
+        if p.is_dir():
+            try:
+                p.rmdir()
+            except OSError:
+                raise ValueError("folder is not empty (delete its files first)")
+        else:
+            p.unlink()
+
+
+# ---------------------------------------------------------------- SeaweedFS filer
+class SeaweedStore:
+    id, label = "seaweed", "SeaweedFS"
+    HIDDEN = {"etc", "topics"}      # filer internals at "/": hidden and blocked
+    PROTECTED = {"/buckets"}        # cannot be deleted or renamed
+
+    def __init__(self, url: str):
+        u = urllib.parse.urlparse(url)
+        self.host, self.port = u.hostname or "127.0.0.1", u.port or 8888
+
+    def norm(self, rel: str) -> str:
+        p = posixpath.normpath("/" + rel.lstrip("/"))
+        if p.startswith("//"):
+            p = p[1:]
+        top = p.strip("/").split("/", 1)[0]
+        if top in self.HIDDEN:
+            raise PermissionError("internal SeaweedFS folder")
+        return p
+
+    def request(self, method: str, path: str, query: dict | None = None, headers: dict | None = None,
+                body: bytes | None = None, timeout: int = 60):
+        url = urllib.parse.quote(path) + ("?" + urllib.parse.urlencode(query) if query else "")
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+        try:
+            conn.request(method, url, body=body, headers=headers or {})
+            return conn, conn.getresponse()
+        except OSError as e:
+            conn.close()
+            raise Unavailable(f"SeaweedFS filer not reachable ({e})")
+
+    def call(self, method: str, path: str, query: dict | None = None, ok=(200, 201, 204)) -> bytes:
+        conn, resp = self.request(method, path, query)
+        try:
+            data = resp.read()
+        finally:
+            conn.close()
+        if resp.status == 404:
+            raise FileNotFoundError
+        if resp.status not in ok:
+            raise Unavailable(f"SeaweedFS {method} {path}: HTTP {resp.status}")
+        return data
+
+    def exists(self, path: str) -> bool:
+        conn, resp = self.request("HEAD", path)
+        resp.read()
+        conn.close()
+        return resp.status != 404
+
+    @staticmethod
+    def mtime(s: str) -> int:
+        m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", s or "")
+        return int(datetime.fromisoformat(m.group(1) + "+00:00").timestamp()) if m else 0
+
+    def list(self, rel: str) -> dict:
+        path = self.norm(rel)
+        items, last = [], ""
+        while True:
+            conn, resp = self.request("GET", path.rstrip("/") + "/", {"limit": 1000, "lastFileName": last},
+                                      {"Accept": "application/json"})
+            raw = resp.read()
+            conn.close()
+            if resp.status == 404:
+                raise FileNotFoundError
+            if resp.status != 200 or not raw.lstrip().startswith(b"{"):
+                raise FileNotFoundError  # a file, not a folder
+            data = json.loads(raw)
+            for e in data.get("Entries") or []:
+                name = posixpath.basename(e["FullPath"])
+                if path == "/" and name in self.HIDDEN:
+                    continue
+                is_dir = bool(int(e.get("Mode", 0)) & 0x80000000)
+                items.append({"name": name, "dir": is_dir, "size": 0 if is_dir else int(e.get("FileSize", 0)),
+                              "mtime": self.mtime(e.get("Mtime", ""))})
+            if not data.get("ShouldDisplayLoadMore"):
+                break
+            last = data.get("LastFileName", "")
+        return {"items": items, "disk": None}
+
+    def download(self, h: "Handler", rel: str, inline: bool):
+        path = self.norm(rel)
+        fwd = {"Range": h.headers["Range"]} if h.headers.get("Range") else {}
+        conn, resp = self.request("GET", path, headers=fwd, timeout=3600)
+        try:
+            if resp.status == 404:
+                raise FileNotFoundError
+            if resp.status not in (200, 206) or "text/html" in (resp.getheader("Content-Type") or ""):
+                raise FileNotFoundError  # folders answer with an HTML listing
+            h.send_response(resp.status)
+            for k, v in content_headers(posixpath.basename(path), inline).items():
+                h.send_header(k, v)
+            h.send_header("Accept-Ranges", "bytes")
+            for k in ("Content-Length", "Content-Range"):
+                if resp.getheader(k):
+                    h.send_header(k, resp.getheader(k))
+            h.end_headers()
+            while chunk := resp.read(CHUNK):
+                h.wfile.write(chunk)
+        finally:
+            conn.close()
+
+    def upload(self, h: "Handler", rel: str, name: str, length: int) -> str:
+        folder = self.norm(rel)
+        name, i = safe_name(name), 0
+        target = posixpath.join(folder, name)
+        while self.exists(target):
+            i += 1
+            target = posixpath.join(folder, with_suffix_number(name, i))
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=3600)
+        try:
+            conn.putrequest("PUT", urllib.parse.quote(target))
+            conn.putheader("Content-Length", str(length))
+            conn.putheader("Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream")
+            conn.endheaders()
+            remaining = length
+            while remaining > 0:   # stream: nothing is buffered in memory
+                chunk = h.rfile.read(min(CHUNK, remaining))
+                if not chunk:
+                    raise ValueError("upload interrupted")
+                conn.send(chunk)
+                remaining -= len(chunk)
+            resp = conn.getresponse()
+            resp.read()
+            if resp.status not in (200, 201):
+                raise Unavailable(f"SeaweedFS upload: HTTP {resp.status}")
+        except OSError as e:
+            raise Unavailable(f"SeaweedFS filer not reachable ({e})")
+        finally:
+            conn.close()
+        return posixpath.basename(target)
+
+    def mkdir(self, rel: str, name: str):
+        target = posixpath.join(self.norm(rel), safe_name(name))
+        if self.exists(target):
+            raise FileExistsError
+        self.call("POST", target.rstrip("/") + "/")
+
+    def rename(self, rel: str, name: str) -> str:
+        src = self.norm(rel)
+        if src == "/" or src in self.PROTECTED:
+            raise PermissionError
+        dst = posixpath.join(posixpath.dirname(src), safe_name(name))
+        if self.exists(dst):
+            raise FileExistsError
+        self.call("POST", dst, {"mv.from": src})
+        return posixpath.basename(dst)
+
+    def delete(self, rel: str):
+        path = self.norm(rel)
+        if path == "/" or path in self.PROTECTED:
+            raise PermissionError
+        self.call("DELETE", path, {"recursive": "true"})
+
+
+STORES = {s.id: s for s in (LocalStore(config["root"]),
+                            SeaweedStore(config.get("seaweed_filer", "http://127.0.0.1:8888")))}
+
+
+# ---------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "drive"
     sys_version = ""
 
-    # ---------- helpers ----------
     def client_ip(self) -> str:
         return self.headers.get("X-Real-IP") or self.client_address[0]
 
     def query(self) -> dict[str, str]:
         q = urllib.parse.urlparse(self.path).query
-        return {k: v[0] for k, v in urllib.parse.parse_qs(q).items()}
+        return {k: v[0] for k, v in urllib.parse.parse_qs(q, keep_blank_values=True).items()}
 
     def route(self) -> str:
         return urllib.parse.urlparse(self.path).path
+
+    def store(self):
+        s = STORES.get(self.query().get("store", "local"))
+        if not s:
+            raise ValueError("unknown store")
+        return s
 
     def send_json(self, status: int, data, headers: dict | None = None):
         body = json.dumps(data).encode()
@@ -116,6 +440,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def error(self, status: int, msg: str):
         self.send_json(status, {"error": msg})
+
+    def drain(self):
+        """Read an unused request body before answering, so the client sees the reply."""
+        n = int(self.headers.get("Content-Length") or 0)
+        while n > 0:
+            chunk = self.rfile.read(min(CHUNK, n))
+            if not chunk:
+                break
+            n -= len(chunk)
 
     def authed(self) -> bool:
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
@@ -133,24 +466,38 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/login" and method == "POST":
                 return self.login()
             if not self.authed():
+                self.drain()
                 return self.error(HTTPStatus.UNAUTHORIZED, "login required")
             handler = {
                 ("POST", "/api/logout"): self.logout,
+                ("GET", "/api/stores"): self.stores,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
                 ("POST", "/api/mkdir"): self.mkdir,
+                ("POST", "/api/rename"): self.rename,
                 ("DELETE", "/api/files"): self.delete,
             }.get((method, route))
             if not handler:
+                self.drain()
                 return self.error(HTTPStatus.NOT_FOUND, "not found")
             return handler()
         except PermissionError:
             self.error(HTTPStatus.FORBIDDEN, "forbidden")
         except FileNotFoundError:
             self.error(HTTPStatus.NOT_FOUND, "not found")
+        except FileExistsError:
+            self.error(HTTPStatus.CONFLICT, "a file or folder with that name already exists")
+        except Unavailable as e:
+            sys.stderr.write(f"{e}\n")
+            self.error(HTTPStatus.SERVICE_UNAVAILABLE, "storage unavailable, try again later")
         except (ValueError, KeyError) as e:
             self.error(HTTPStatus.BAD_REQUEST, str(e) or "bad request")
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client went away (closed a preview, cancelled a download)
+        except OSError as e:
+            self.error(HTTPStatus.INSUFFICIENT_STORAGE if "space" in str(e) else HTTPStatus.INTERNAL_SERVER_ERROR,
+                       str(e))
 
     do_GET = lambda self: self.dispatch("GET")  # noqa: E731
     do_POST = lambda self: self.dispatch("POST")  # noqa: E731
@@ -163,12 +510,13 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             recent = [t for t in failed.get(ip, []) if now - t < 300]
             failed[ip] = recent
-        if len(recent) >= 5:
-            return self.error(HTTPStatus.TOO_MANY_REQUESTS, "too many attempts, wait 5 minutes")
         length = int(self.headers.get("Content-Length", 0))
         if length > 4096:
             return self.error(HTTPStatus.BAD_REQUEST, "body too large")
-        data = json.loads(self.rfile.read(length) or b"{}")
+        raw = self.rfile.read(length) if length else b""
+        if len(recent) >= 5:
+            return self.error(HTTPStatus.TOO_MANY_REQUESTS, "too many attempts, wait 5 minutes")
+        data = json.loads(raw or b"{}")
         if not check_password(str(data.get("password", ""))):
             with lock:
                 failed[ip].append(now)
@@ -188,80 +536,37 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(HTTPStatus.OK, {"ok": True},
                        {"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
 
+    def stores(self):
+        self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label} for s in STORES.values()])
+
     def list_files(self):
-        rel = self.query().get("path", "")
-        folder = safe_path(rel)
-        if not folder.is_dir():
-            raise FileNotFoundError
-        items = []
-        for entry in os.scandir(folder):
-            try:
-                st = entry.stat()
-            except OSError:
-                continue
-            items.append({
-                "name": entry.name,
-                "dir": entry.is_dir(),
-                "size": 0 if entry.is_dir() else st.st_size,
-                "mtime": int(st.st_mtime),
-            })
-        items.sort(key=lambda i: (not i["dir"], i["name"].lower()))
-        usage = shutil.disk_usage(ROOT)
-        rel_path = "" if folder == ROOT else str(folder.relative_to(ROOT))
-        self.send_json(HTTPStatus.OK, {
-            "path": rel_path,
-            "items": items,
-            "disk": {"total": usage.total, "free": usage.free},
-        })
+        q = self.query()
+        data = self.store().list(q.get("path", ""))
+        data["items"].sort(key=lambda i: (not i["dir"], i["name"].lower()))
+        data["path"] = q.get("path", "").strip("/")
+        self.send_json(HTTPStatus.OK, data)
 
     def download(self):
-        f = safe_path(self.query()["path"])
-        if not f.is_file():
-            raise FileNotFoundError
-        size = f.stat().st_size
-        quoted = urllib.parse.quote(f.name)
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(size))
-        self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quoted}")
-        self.end_headers()
-        with f.open("rb") as fh:
-            shutil.copyfileobj(fh, self.wfile, CHUNK)
+        q = self.query()
+        self.store().download(self, q["path"], q.get("inline") == "1")
 
     def upload(self):
         q = self.query()
-        folder = safe_path(q.get("path", ""))
-        if not folder.is_dir():
-            raise FileNotFoundError
-        target = unique(folder / safe_name(q["name"]))
-        remaining = int(self.headers["Content-Length"])
-        if remaining > shutil.disk_usage(ROOT).free - 200 * 1024 * 1024:
-            return self.error(HTTPStatus.INSUFFICIENT_STORAGE, "not enough free space")
-        tmp = target.with_name(f".{target.name}.part")
-        try:
-            with tmp.open("wb") as out:
-                while remaining > 0:
-                    chunk = self.rfile.read(min(CHUNK, remaining))
-                    if not chunk:
-                        raise ValueError("upload interrupted")
-                    out.write(chunk)
-                    remaining -= len(chunk)
-            tmp.rename(target)
-        finally:
-            tmp.unlink(missing_ok=True)
-        self.send_json(HTTPStatus.CREATED, {"name": target.name})
+        name = self.store().upload(self, q.get("path", ""), q["name"], int(self.headers["Content-Length"]))
+        self.send_json(HTTPStatus.CREATED, {"name": name})
 
     def mkdir(self):
         q = self.query()
-        folder = safe_path(q.get("path", ""))
-        (folder / safe_name(q["name"])).mkdir()
+        self.store().mkdir(q.get("path", ""), q["name"])
         self.send_json(HTTPStatus.CREATED, {"ok": True})
 
+    def rename(self):
+        q = self.query()
+        name = self.store().rename(q["path"], q["name"])
+        self.send_json(HTTPStatus.OK, {"name": name})
+
     def delete(self):
-        p = safe_path(self.query()["path"])
-        if p == ROOT:
-            raise PermissionError
-        p.rmdir() if p.is_dir() else p.unlink()
+        self.store().delete(self.query()["path"])
         self.send_json(HTTPStatus.OK, {"ok": True})
 
     def log_message(self, fmt, *args):
@@ -271,5 +576,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     host = config.get("bind", "127.0.0.1")
     port = int(config.get("port", 5000))
-    print(f"drive: serving {ROOT} on {host}:{port}", flush=True)
+    print(f"drive: local={STORES['local'].root} seaweed={config.get('seaweed_filer', 'http://127.0.0.1:8888')} "
+          f"on {host}:{port}", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()

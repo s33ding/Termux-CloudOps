@@ -1,17 +1,66 @@
-// Drive frontend: login, folder browsing, upload (raw PUT with progress), download, delete.
+// Drive frontend: login, two storages (Downloads / SeaweedFS), browse, search, sort, preview,
+// upload with progress, download, rename, delete. Location lives in the URL hash: #/<store>/<path>
 const $ = (id) => document.getElementById(id);
-let current = "";
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children.filter((c) => c != null));
+  return n;
+};
 
+const state = {
+  store: "local",
+  path: "",
+  items: [],
+  stores: [],
+  sort: JSON.parse(localStorage.getItem("drive.sort") || '{"key":"name","dir":1}'),
+  filter: "",
+};
+
+// ---------------------------------------------------------------- formatting
 const fmtSize = (n) => {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+  return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
 };
-const fmtDate = (s) => new Date(s * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const fmtDate = (s) => {
+  if (!s) return "";
+  const d = new Date(s * 1000), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? `hoje ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const q = (params) => new URLSearchParams(params).toString();
+const ext = (name) => (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
 
+const TYPES = {
+  image: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "heic"],
+  video: ["mp4", "webm", "mkv", "mov", "m4v", "3gp"],
+  audio: ["mp3", "ogg", "wav", "m4a", "flac", "opus", "aac"],
+  pdf: ["pdf"],
+  text: ["txt", "md", "log", "json", "yaml", "yml", "csv", "xml", "ini", "conf", "sh", "py", "js", "ts", "css",
+         "html", "sql", "toml", "env", "go", "rs", "c", "h", "java", "svg"],
+  archive: ["zip", "tar", "gz", "tgz", "xz", "7z", "rar", "bz2", "zst"],
+  apk: ["apk", "xapk"],
+  sheet: ["xls", "xlsx", "ods"],
+  doc: ["doc", "docx", "odt", "rtf", "epub"],
+};
+const kind = (item) => {
+  if (item.dir) return "dir";
+  const e = ext(item.name);
+  return Object.keys(TYPES).find((k) => TYPES[k].includes(e)) || "file";
+};
+const ICONS = { dir: "📁", bucket: "🪣", image: "🖼️", video: "🎬", audio: "🎵", pdf: "📕", text: "📝",
+                archive: "🗜️", apk: "🤖", sheet: "📊", doc: "📄", file: "📄" };
+const iconFor = (item) =>
+  item.dir && state.store === "seaweed" && (state.path === "buckets" || item.name === "buckets") ? ICONS.bucket : ICONS[kind(item)];
+const previewable = (item) => ["image", "video", "audio", "pdf", "text"].includes(kind(item));
+const fileUrl = (path, inline = false) =>
+  `/api/download?${q({ store: state.store, path, ...(inline ? { inline: 1 } : {}) })}`;
+
+// ---------------------------------------------------------------- api
 async function api(method, url, body) {
   const res = await fetch(url, {
     method,
@@ -19,146 +68,422 @@ async function api(method, url, body) {
     body: body ? JSON.stringify(body) : undefined,
     credentials: "same-origin",
   });
-  if (res.status === 401 && !url.endsWith("/login")) { show("login"); throw new Error("login required"); }
+  if (res.status === 401 && !url.endsWith("/login")) { show("login"); throw new Error("Sessão expirada, entre de novo"); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw new Error(translate(data.error || res.statusText));
   return data;
 }
+const translate = (msg) => ({
+  "wrong password": "Senha incorreta",
+  "not found": "Não encontrado",
+  "forbidden": "Sem permissão para isso",
+  "a file or folder with that name already exists": "Já existe um item com esse nome",
+  "storage unavailable, try again later": "Armazenamento indisponível agora, tente de novo",
+  "folder is not empty (delete its files first)": "A pasta não está vazia (apague os arquivos dela primeiro)",
+  "too many attempts, wait 5 minutes": "Muitas tentativas, espere 5 minutos",
+  "not enough free space": "Sem espaço livre suficiente",
+}[msg] || msg);
 
-function show(view) {
-  // The three.js background is only for the login screen (bg.js stops rendering when logged in)
-  document.body.classList.toggle("logged-in", view === "app");
-  $("login").hidden = view !== "login";
-  $("app").hidden = view !== "app";
-  if (view === "login") $("password").focus();
+// ---------------------------------------------------------------- ui helpers
+function toast(msg, type = "info") {
+  const t = el("div", { className: `toast ${type}`, textContent: msg });
+  $("toasts").append(t);
+  setTimeout(() => t.classList.add("hide"), 3500);
+  setTimeout(() => t.remove(), 4000);
 }
 
-// ---------- login ----------
-$("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("login-error").textContent = "";
-  try {
-    await api("POST", "/api/login", { password: $("password").value });
-    $("password").value = "";
-    show("app");
-    load("");
-  } catch (err) {
-    $("login-error").textContent = err.message === "wrong password" ? "Senha incorreta" : err.message;
+function ask({ title, text = "", value = null, ok = "OK", danger = false }) {
+  const d = $("dialog");
+  $("dialog-title").textContent = title;
+  $("dialog-text").textContent = text;
+  $("dialog-text").hidden = !text;
+  const input = $("dialog-input");
+  input.hidden = value === null;
+  input.required = value !== null;
+  input.value = value ?? "";
+  $("dialog-ok").textContent = ok;
+  $("dialog-ok").classList.toggle("danger", danger);
+  d.returnValue = "";
+  d.showModal();
+  if (value !== null) {
+    input.focus();
+    const dot = input.value.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : input.value.length);   // select the name, not the extension
   }
-});
-$("logout").addEventListener("click", async () => { await api("POST", "/api/logout"); show("login"); });
-
-// ---------- listing ----------
-function crumbs(path) {
-  const nav = $("crumbs");
-  nav.replaceChildren();
-  const parts = path ? path.split("/") : [];
-  const add = (label, target) => {
-    const a = document.createElement("a");
-    a.textContent = label;
-    a.onclick = () => load(target);
-    nav.append(a);
-  };
-  add("Downloads", "");
-  parts.forEach((p, i) => {
-    const sep = document.createElement("span");
-    sep.textContent = "/";
-    nav.append(sep);
-    add(p, parts.slice(0, i + 1).join("/"));
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => {
+      if (d.returnValue !== "ok") return resolve(null);
+      resolve(value === null ? true : input.value.trim() || null);
+    }, { once: true });
   });
 }
 
-async function load(path) {
-  const data = await api("GET", `/api/files?${q({ path })}`);
-  current = data.path;
-  crumbs(current);
-  const tbody = $("files");
-  tbody.replaceChildren();
-  for (const item of data.items) {
-    if (item.name.startsWith(".") && item.name.endsWith(".part")) continue;
-    const tr = document.createElement("tr");
-    const name = document.createElement("td");
-    const a = document.createElement("a");
-    const full = join(current, item.name);
-    a.textContent = (item.dir ? "📁 " : "📄 ") + item.name;
-    if (item.dir) { a.href = "#"; a.onclick = (e) => { e.preventDefault(); load(full); }; }
-    else a.href = `/api/download?${q({ path: full })}`;
-    name.append(a);
-
-    const size = document.createElement("td");
-    size.className = "num";
-    size.textContent = item.dir ? "" : fmtSize(item.size);
-    const date = document.createElement("td");
-    date.className = "num";
-    date.textContent = fmtDate(item.mtime);
-
-    const del = document.createElement("td");
-    const b = document.createElement("button");
-    b.className = "link";
-    b.textContent = "Apagar";
-    b.onclick = async () => {
-      if (!confirm(`Apagar "${item.name}"?`)) return;
-      try { await api("DELETE", `/api/files?${q({ path: full })}`); load(current); }
-      catch (err) { alert(err.message); }
-    };
-    del.append(b);
-    tr.append(name, size, date, del);
-    tbody.append(tr);
-  }
-  $("disk").textContent = `Livre: ${fmtSize(data.disk.free)} de ${fmtSize(data.disk.total)}`;
+function show(view) {
+  document.body.classList.toggle("logged-in", view === "app");   // bg.js stops the 3D background
+  $("login").hidden = view !== "login";
+  $("app").hidden = view !== "app";
+  if (view === "login") setTimeout(() => $("password").focus(), 0);
 }
 
-$("mkdir").addEventListener("click", async () => {
-  const name = prompt("Nome da pasta:");
-  if (!name) return;
-  try { await api("POST", `/api/mkdir?${q({ path: current, name })}`); load(current); }
-  catch (err) { alert(err.message); }
+// ---------------------------------------------------------------- login
+$("toggle-password").addEventListener("click", () => {
+  const p = $("password");
+  p.type = p.type === "password" ? "text" : "password";
+  $("toggle-password").textContent = p.type === "password" ? "👁" : "🙈";
+  p.focus();
 });
 
-// ---------- upload ----------
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("login-error").textContent = "";
+  $("login-btn").disabled = true;
+  $("login-btn").textContent = "Entrando…";
+  try {
+    await api("POST", "/api/login", { password: $("password").value });
+    $("password").value = "";
+    await start();
+  } catch (err) {
+    $("login-error").textContent = err.message;
+    $("login").classList.remove("shake");
+    void $("login").offsetWidth;
+    $("login").classList.add("shake");
+  } finally {
+    $("login-btn").disabled = false;
+    $("login-btn").textContent = "Entrar";
+  }
+});
+
+$("logout").addEventListener("click", async () => {
+  await api("POST", "/api/logout").catch(() => {});
+  show("login");
+});
+
+// ---------------------------------------------------------------- navigation (URL hash)
+function readHash() {
+  const [, store = "local", ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
+  return { store: state.stores.some((s) => s.id === store) ? store : "local", path: rest.filter(Boolean).join("/") };
+}
+function go(store, path) {
+  const target = `#/${store}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  if (location.hash !== target) location.hash = target;   // hashchange -> load()
+  else load();
+}
+addEventListener("hashchange", () => { if (!$("app").hidden) load(); });
+
+function renderStores() {
+  $("stores").replaceChildren(...state.stores.map((s) =>
+    el("button", {
+      className: `tab${s.id === state.store ? " active" : ""}`,
+      textContent: s.id === "local" ? "📱 " + s.label : "🌱 " + s.label,
+      onclick: () => go(s.id, ""),
+    })));
+}
+
+function renderCrumbs() {
+  const nav = $("crumbs");
+  const root = state.stores.find((s) => s.id === state.store)?.label || "";
+  const parts = state.path ? state.path.split("/") : [];
+  const crumb = (label, target, last) =>
+    last ? el("span", { className: "crumb current", textContent: label })
+         : el("a", { className: "crumb", textContent: label, href: "#", onclick: (e) => { e.preventDefault(); go(state.store, target); } });
+  nav.replaceChildren(crumb(root, "", parts.length === 0));
+  parts.forEach((p, i) => nav.append(el("span", { className: "sep", textContent: "›" }),
+                                     crumb(p, parts.slice(0, i + 1).join("/"), i === parts.length - 1)));
+  $("up").disabled = parts.length === 0;
+  $("drop-target").textContent = parts.length ? parts[parts.length - 1] : root;
+}
+
+function setState(kindOf, text, retry) {
+  const s = $("state");
+  s.hidden = !kindOf;
+  $("table").classList.toggle("dim", kindOf === "loading");
+  if (!kindOf) return;
+  s.className = `state ${kindOf}`;
+  s.replaceChildren(el("div", { textContent: text }),
+                    retry ? el("button", { className: "secondary", textContent: "Tentar de novo", onclick: retry }) : null);
+}
+
+// ---------------------------------------------------------------- listing
+async function load() {
+  ({ store: state.store, path: state.path } = readHash());
+  renderStores();
+  renderCrumbs();
+  setState("loading", "Carregando…");
+  try {
+    const data = await api("GET", `/api/files?${q({ store: state.store, path: state.path })}`);
+    state.items = data.items;
+    renderDisk(data.disk);
+    setState(null);
+    render();
+  } catch (err) {
+    state.items = [];
+    render();
+    setState("error", err.message, load);
+  }
+}
+
+function renderDisk(disk) {
+  $("disk").hidden = !disk;
+  if (!disk) return;
+  const used = disk.total - disk.free;
+  $("disk-used").style.width = `${(used / disk.total) * 100}%`;
+  $("disk-used").classList.toggle("warn", disk.free / disk.total < 0.1);
+  $("disk-text").textContent = `${fmtSize(disk.free)} livres de ${fmtSize(disk.total)}`;
+}
+
+function visibleItems() {
+  const f = state.filter.toLowerCase();
+  const { key, dir } = state.sort;
+  return state.items
+    .filter((i) => !f || i.name.toLowerCase().includes(f))
+    .sort((a, b) => {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1;                       // folders first
+      const va = key === "name" ? a.name.toLowerCase() : a[key];
+      const vb = key === "name" ? b.name.toLowerCase() : b[key];
+      return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+    });
+}
+
+function render() {
+  const items = visibleItems();
+  document.querySelectorAll("th.sortable").forEach((th) => {
+    const active = th.dataset.sort === state.sort.key;
+    th.classList.toggle("active", active);
+    th.querySelector(".arrow").textContent = active ? (state.sort.dir === 1 ? "▲" : "▼") : "";
+    th.setAttribute("aria-sort", active ? (state.sort.dir === 1 ? "ascending" : "descending") : "none");
+  });
+
+  const files = items.filter((i) => !i.dir);
+  const total = files.reduce((s, i) => s + i.size, 0);
+  $("count").textContent = state.items.length
+    ? `${items.length}${state.filter ? ` de ${state.items.length}` : ""} itens${files.length ? ` · ${fmtSize(total)}` : ""}`
+    : "";
+
+  $("files").replaceChildren(...items.map(row));
+  if (!$("state").hidden && $("state").classList.contains("error")) return;
+  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ⬆ Enviar.");
+  else if (!items.length) setState("empty", `Nada com “${state.filter}” nesta pasta.`);
+  else setState(null);
+}
+
+function row(item) {
+  const full = join(state.path, item.name);
+  const open = (e) => {
+    e?.preventDefault();
+    if (item.dir) go(state.store, full);
+    else if (previewable(item)) preview(item);
+    else location.href = fileUrl(full);
+  };
+  const name = el("a", { className: "name", href: item.dir ? "#" : fileUrl(full), onclick: open, title: item.name },
+                  el("span", { className: "icon", textContent: iconFor(item) }),
+                  el("span", { className: "label", textContent: item.name }));
+  const btn = (icon, title, fn, cls = "") =>
+    el("button", { className: `icon-btn ${cls}`, textContent: icon, title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } });
+  const actions = el("div", { className: "row-actions" },
+    item.dir ? null : el("a", { className: "icon-btn", textContent: "⬇", title: "Baixar", href: fileUrl(full), download: item.name }),
+    btn("✎", "Renomear", () => rename(item)),
+    btn("🗑", "Apagar", () => remove(item), "danger"));
+
+  return el("tr", { className: item.dir ? "dir" : "", ondblclick: open },
+    el("td", { className: "col-name" }, name),
+    el("td", { className: "num muted", textContent: item.dir ? "—" : fmtSize(item.size) }),
+    el("td", { className: "num muted col-date", textContent: fmtDate(item.mtime), title: item.mtime ? new Date(item.mtime * 1000).toLocaleString("pt-BR") : "" }),
+    el("td", { className: "col-actions" }, actions));
+}
+
+document.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
+  const key = th.dataset.sort;
+  state.sort = { key, dir: state.sort.key === key ? -state.sort.dir : key === "name" ? 1 : -1 };
+  localStorage.setItem("drive.sort", JSON.stringify(state.sort));
+  render();
+}));
+$("search").addEventListener("input", (e) => { state.filter = e.target.value.trim(); render(); });
+$("up").addEventListener("click", () => go(state.store, state.path.split("/").slice(0, -1).join("/")));
+
+// ---------------------------------------------------------------- actions
+$("mkdir").addEventListener("click", async () => {
+  const name = await ask({ title: "Nova pasta", value: "", ok: "Criar" });
+  if (!name) return;
+  try {
+    await api("POST", `/api/mkdir?${q({ store: state.store, path: state.path, name })}`);
+    toast(`Pasta “${name}” criada`, "ok");
+    load();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+async function rename(item) {
+  const name = await ask({ title: "Renomear", value: item.name, ok: "Renomear" });
+  if (!name || name === item.name) return;
+  try {
+    await api("POST", `/api/rename?${q({ store: state.store, path: join(state.path, item.name), name })}`);
+    toast("Renomeado", "ok");
+    load();
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function remove(item) {
+  const seaweedDir = item.dir && state.store === "seaweed";
+  const ok = await ask({
+    title: `Apagar “${item.name}”?`,
+    text: seaweedDir ? "A pasta e tudo dentro dela serão apagados. Não dá para desfazer."
+                     : item.dir ? "Só pastas vazias podem ser apagadas." : "Não dá para desfazer.",
+    ok: "Apagar", danger: true,
+  });
+  if (!ok) return;
+  try {
+    await api("DELETE", `/api/files?${q({ store: state.store, path: join(state.path, item.name) })}`);
+    toast(`“${item.name}” apagado`, "ok");
+    load();
+  } catch (err) { toast(err.message, "error"); }
+}
+
+// ---------------------------------------------------------------- upload
 function upload(file) {
-  const li = document.createElement("li");
-  const label = document.createElement("span");
-  label.textContent = file.name;
-  const bar = document.createElement("progress");
-  bar.max = 100;
-  bar.value = 0;
-  const pct = document.createElement("span");
-  pct.textContent = "0%";
-  li.append(label, bar, pct);
+  const store = state.store, path = state.path;
+  const bar = el("progress", { max: 100, value: 0 });
+  const info = el("span", { className: "muted", textContent: "0%" });
+  const cancel = el("button", { className: "icon-btn", textContent: "✕", title: "Cancelar" });
+  const li = el("li", {}, el("span", { className: "label", textContent: file.name, title: file.name }), bar, info, cancel);
   $("uploads").append(li);
 
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `/api/upload?${q({ path: current, name: file.name })}`);
+    const t0 = performance.now();
+    xhr.open("PUT", `/api/upload?${q({ store, path, name: file.name })}`);
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
       bar.value = (e.loaded / e.total) * 100;
-      pct.textContent = `${Math.round(bar.value)}%`;
+      const speed = e.loaded / ((performance.now() - t0) / 1000);
+      info.textContent = `${Math.round(bar.value)}% · ${fmtSize(speed)}/s`;
+    };
+    const done = (ok, msg) => {
+      li.classList.add(ok ? "ok" : "fail");
+      info.textContent = msg;
+      cancel.remove();
+      setTimeout(() => li.remove(), ok ? 2500 : 6000);
+      resolve(ok);
     };
     xhr.onload = () => {
-      pct.textContent = xhr.status < 300 ? "ok" : "erro";
-      if (xhr.status === 401) show("login");
-      setTimeout(() => li.remove(), 3000);
-      resolve();
+      if (xhr.status === 401) { show("login"); return done(false, "sessão expirada"); }
+      let err = "";
+      try { err = JSON.parse(xhr.responseText).error || ""; } catch {}
+      xhr.status < 300 ? done(true, "✓ enviado") : done(false, translate(err) || `erro ${xhr.status}`);
     };
-    xhr.onerror = () => { pct.textContent = "erro"; resolve(); };
+    xhr.onerror = () => done(false, "falha de rede");
+    xhr.onabort = () => done(false, "cancelado");
+    cancel.onclick = () => xhr.abort();
     xhr.send(file);
   });
 }
 
 async function uploadAll(files) {
-  for (const f of files) await upload(f);
-  load(current);
+  if (!files.length) return;
+  let ok = 0;
+  for (const f of files) ok += (await upload(f)) ? 1 : 0;
+  toast(`${ok} de ${files.length} arquivo(s) enviados`, ok === files.length ? "ok" : "error");
+  load();
 }
 
 $("file-input").addEventListener("change", (e) => { uploadAll([...e.target.files]); e.target.value = ""; });
-const drop = $("drop");
-["dragenter", "dragover"].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-addEventListener("drop", (e) => { if (!$("app").hidden) uploadAll([...e.dataTransfer.files]); });
 
-// ---------- start ----------
-api("GET", "/api/files?path=")
-  .then(() => { show("app"); load(""); })
-  .catch(() => show("login"));
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", (e) => { if (!hasFiles(e) || $("app").hidden) return; e.preventDefault(); dragDepth++; $("drop").hidden = false; });
+addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").hidden = true; } });
+addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $("drop").hidden = true;
+  if (!$("app").hidden) uploadAll([...e.dataTransfer.files]);
+});
+addEventListener("paste", (e) => {   // paste a screenshot / copied file to upload it
+  if ($("app").hidden || e.target.closest("input")) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) uploadAll(files);
+});
+
+// ---------------------------------------------------------------- preview
+let previewList = [], previewIndex = 0;
+
+function preview(item) {
+  previewList = visibleItems().filter(previewable);
+  previewIndex = Math.max(0, previewList.findIndex((i) => i.name === item.name));
+  renderPreview();
+  if (!$("preview").open) $("preview").showModal();
+}
+
+async function renderPreview() {
+  const item = previewList[previewIndex];
+  if (!item) return;
+  const full = join(state.path, item.name);
+  const body = $("preview-body");
+  $("preview-name").textContent = item.name;
+  $("preview-download").href = fileUrl(full);
+  $("preview-download").download = item.name;
+  $("preview-prev").disabled = previewIndex === 0;
+  $("preview-next").disabled = previewIndex >= previewList.length - 1;
+  body.querySelectorAll("video, audio").forEach((m) => m.pause());
+
+  const src = fileUrl(full, true);
+  const k = kind(item);
+  if (k === "image") body.replaceChildren(el("img", { src, alt: item.name }));
+  else if (k === "video") body.replaceChildren(el("video", { src, controls: true, autoplay: true, playsInline: true }));
+  else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "🎵" }),
+                                                  el("audio", { src, controls: true, autoplay: true })));
+  else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "📕" }),
+                                                el("a", { className: "button", href: src, target: "_blank", rel: "noopener", textContent: "Abrir PDF em nova aba" })));
+  else if (k === "text") {
+    body.replaceChildren(el("pre", { className: "muted", textContent: "Carregando…" }));
+    const limit = 512 * 1024;
+    try {
+      const res = await fetch(src, { headers: { Range: `bytes=0-${limit - 1}` } });
+      if (!res.ok) throw new Error(res.status === 401 ? "Sessão expirada" : `erro ${res.status}`);
+      let text = await res.text();
+      if (item.size > limit) text += `\n\n… (mostrando os primeiros ${fmtSize(limit)} de ${fmtSize(item.size)})`;
+      body.replaceChildren(el("pre", { textContent: text }));
+    } catch (err) {
+      body.replaceChildren(el("pre", { className: "error", textContent: err.message }));
+    }
+  }
+}
+
+function closePreview() {
+  $("preview-body").querySelectorAll("video, audio").forEach((m) => m.pause());
+  $("preview-body").replaceChildren();
+  if ($("preview").open) $("preview").close();
+}
+const step = (d) => { const n = previewIndex + d; if (n >= 0 && n < previewList.length) { previewIndex = n; renderPreview(); } };
+$("preview-prev").onclick = () => step(-1);
+$("preview-next").onclick = () => step(1);
+$("preview-close").onclick = closePreview;
+$("preview").addEventListener("close", closePreview);
+$("preview").addEventListener("click", (e) => { if (e.target === $("preview")) closePreview(); });   // click outside
+
+// ---------------------------------------------------------------- keyboard
+addEventListener("keydown", (e) => {
+  if ($("app").hidden) return;
+  const typing = e.target.closest("input, textarea");
+  if ($("preview").open) {
+    if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") step(1);
+    return;
+  }
+  if ($("dialog").open || typing) {
+    if (e.key === "Escape" && e.target === $("search")) { $("search").value = ""; state.filter = ""; render(); $("search").blur(); }
+    return;
+  }
+  if (e.key === "/") { e.preventDefault(); $("search").focus(); }
+  if (e.key === "Backspace" && state.path) { e.preventDefault(); $("up").click(); }
+});
+
+// ---------------------------------------------------------------- start
+async function start() {
+  state.stores = await api("GET", "/api/stores");
+  show("app");
+  if (!location.hash) go("local", "");
+  else load();
+}
+
+start().catch(() => show("login"));

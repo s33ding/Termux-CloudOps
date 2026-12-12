@@ -1,13 +1,28 @@
-# Drive: password-protected Downloads on the home network
+# Drive: your files from the phone, in the browser
 
-A static site (HTML/CSS/JS, three.js background on the login screen only) served by nginx, plus a small Python backend
-(standard library only) that lists, uploads, downloads and deletes files in the phone's
-Downloads folder.
+A static site (HTML/CSS/JS, three.js background on the login screen only) served by nginx, plus a small Python
+backend (standard library only) with two storages, picked with the tabs at the top:
+
+| Tab | Storage |
+|---|---|
+| 📱 Downloads | the phone's `/storage/emulated/0/Download` |
+| 🌱 SeaweedFS | SeaweedFS through its filer (`127.0.0.1:8888`), with the S3 buckets in `buckets/` |
 
 ```
 browser ──► nginx :8090 ──► static/        (site + three.js in static/vendor)
-                      └──► /api/ ──► server.py on 127.0.0.1:5000 ──► /storage/emulated/0/Download
+                      └──► /api/ ──► server.py on 127.0.0.1:5000 ──► Downloads folder
+                                                                └──► SeaweedFS filer 127.0.0.1:8888
 ```
+
+What you can do on the page:
+- Browse folders. The location is in the URL (`#/local/Books`), so back, forward, reload and bookmarks work.
+- Search the current folder (`/`), sort by name, size or date (click the header, remembered), go up with ⬆ or Backspace.
+- Preview without downloading: images, video and audio (with seeking), PDF (new tab), text and code (first 512 KB).
+  Use ← → to move between files and Esc to close.
+- Upload: button, drag and drop anywhere, or paste (Ctrl+V). Shows progress and speed, and can be cancelled.
+  An existing name becomes `name (1).ext`.
+- New folder, rename, delete, download. Notifications replace browser popups.
+- Disk bar (Downloads). Layout adapts to phones.
 
 ## Install (inside Termux)
 ```
@@ -42,6 +57,10 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 - Session: random token in an `HttpOnly; SameSite=Strict` cookie, valid 12 h, kept in memory (a restart logs everyone out).
 - 5 wrong passwords from one IP in 5 minutes returns 429.
 - Paths are resolved inside the served folder. `../` returns 403.
+- SeaweedFS: the filer internals `/etc` and `/topics` are hidden and blocked (403), and `/buckets` cannot be deleted or renamed.
+  The filer stays on 127.0.0.1, and the Drive login protects it.
+- Previews (`inline=1`) only render images (not SVG), audio, video and PDF. Text, HTML, SVG and scripts are sent as
+  `text/plain` with `Content-Security-Policy: sandbox`, so an uploaded file cannot run code on the site.
 - The backend only listens on 127.0.0.1. nginx is the only way in.
 - **Plain HTTP:** the password crosses the home Wi-Fi unencrypted. Use it only on the home network.
   Before exposing it to the internet, put it behind HTTPS (Cloudflare Tunnel, see TASKS.md Phase 3).
@@ -55,7 +74,11 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 | GET | `/api/download?path=file` | |
 | PUT | `/api/upload?path=dir&name=file` | raw body; an existing name becomes `name (1).ext` |
 | POST | `/api/mkdir?path=dir&name=new` | |
-| DELETE | `/api/files?path=file` | file or empty folder |
+| POST | `/api/rename?path=f&name=new` | same folder; 409 if the name exists |
+| DELETE | `/api/files?path=file` | local: file or empty folder; seaweed: file or folder with contents |
+| GET | `/api/stores` | available storages |
+
+All file endpoints take `store=local` (default) or `store=seaweed`. `download` accepts `inline=1` (preview) and `Range`.
 
 ```
 curl -c jar -X POST -d '{"password":"..."}' http://<phone-ip>:8090/api/login
