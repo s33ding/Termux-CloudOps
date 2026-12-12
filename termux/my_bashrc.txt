@@ -104,3 +104,34 @@ fi
 if [ -f /etc/bash_completion ] && ! shopt -oq posix; then
     . /etc/bash_completion
 fi
+
+# ---------------------------------------------------------------------------
+# Termux section (ignored on other systems)
+# ---------------------------------------------------------------------------
+if [ -d /data/data/com.termux ]; then
+    DL=/storage/emulated/0/Download          # needs storage permission
+    alias ls='ls --color=auto'
+    alias grep='grep --color=auto'
+    alias dl='cd "$DL"'
+    alias update='pkg upgrade -y -o Dpkg::Options::=--force-confnew'
+    alias myip="ip -4 addr show wlan0 | awk '/inet /{print \$2}'"
+
+    # Keep the home server alive: sshd (8022) and nginx (8080)
+    termux-wake-lock 2>/dev/null
+    pgrep -x sshd  >/dev/null || sshd
+    pgrep -f "nginx: master" >/dev/null || { command -v nginx >/dev/null && nginx; }
+
+    # ssh-agent with the phone's own key (~/.ssh/id_ed25519), one agent for all sessions
+    if [ -f ~/.ssh/id_ed25519 ]; then
+        export SSH_AUTH_SOCK="$PREFIX/tmp/ssh-agent.sock"
+        ssh-add -l >/dev/null 2>&1
+        if [ $? -eq 2 ]; then
+            rm -f "$SSH_AUTH_SOCK"
+            eval "$(ssh-agent -a "$SSH_AUTH_SOCK")" >/dev/null
+        fi
+        ssh-add -l >/dev/null 2>&1 || ssh-add -q ~/.ssh/id_ed25519 2>/dev/null
+    fi
+
+    # Start new sessions in Downloads
+    [ "$PWD" = "$HOME" ] && [ -d "$DL" ] && cd "$DL"
+fi

@@ -8,19 +8,25 @@ Read this first. It tells you how to get a shell inside Termux without asking th
 - Phone: Samsung Galaxy A9 2016, `SM-A910F`, serial `b2c95802`, Android 8.0.0, arm64-v8a.
 - Phone Wi-Fi IP on the home network: `192.168.15.30` (DHCP, may change: check with `ip -4 addr show wlan0`).
 - Termux: F-Droid build 0.118.3 (`com.termux`), plus Termux:API (`com.termux.api`). User `u0_a183`.
-- Termux has **no storage permission** (cannot read `/sdcard`).
+- Termux has storage permission (granted with `adb shell pm grant`).
 - The user often runs `scrcpy -w` and watches the phone screen live.
 - The user writes in Portuguese (BR) and English. The phone keyboard is Português (BR).
 
 ## 1. Fast path: SSH into Termux (preferred)
 The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd listens on port 8022.
 
+The PC `~/.ssh/config` has two aliases:
 ```bash
-adb forward tcp:8022 tcp:8022              # over USB
-ssh -p 8022 localhost 'whoami'             # -> u0_a183
-# or over Wi-Fi without USB:
-ssh -p 8022 192.168.15.30
+ssh termux        # Wi-Fi: 192.168.15.30:8022, user u0_a183
+ssh termux-usb    # USB: runs `adb forward tcp:8022 tcp:8022` by itself (ProxyCommand + nc)
 ```
+
+The phone has its own key `~/.ssh/id_ed25519` (`termux@SM-A910F`), loaded into a shared
+ssh-agent by `~/.bashrc`. It is not added to GitHub unless the user asks.
+
+Termux `~/.bashrc` (from `termux/my_bashrc.txt`) starts sshd and nginx, takes a wake lock, and
+opens interactive shells in `/storage/emulated/0/Download`. Storage permission was granted with
+`pm grant`. Non-interactive `ssh termux 'cmd'` runs in `~` (the bashrc returns early).
 
 If the connection is refused, sshd is not running (for example after a reboot). Start it with
 the typing method below: type `sshd` and press Enter.
@@ -54,7 +60,8 @@ The `cannot get content of python-tkinter` exception during install is harmless.
 - nginx serves a hello world page at `http://192.168.15.30:8080`. Files are in `home_server/`.
 - Web root: `$PREFIX/share/nginx/html`. Config: `$PREFIX/etc/nginx/nginx.conf`.
 - Termux has no root, so only ports >= 1024 work.
-- `termux-wake-lock` is on. After a reboot nothing restarts itself: run `sshd; nginx`.
+- After a reboot, opening the Termux app once starts sshd and nginx (via `~/.bashrc`).
+  Use `pgrep -f "nginx: master"`, not `pgrep -x nginx` (nginx renames its process).
   To automate this, install Termux:Boot from F-Droid and add a script in `~/.termux/boot/` (ask the user first).
 
 ## adb from Termux to the same phone
