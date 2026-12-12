@@ -78,6 +78,13 @@ The `cannot get content of python-tkinter` exception during install is harmless.
   Use `pgrep -f "nginx: master"`, not `pgrep -x nginx` (nginx renames its process).
   To automate this, install Termux:Boot from F-Droid and add a script in `~/.termux/boot/` (ask the user first).
 
+## AWS
+- IAM user `termux` (account s33ding, no console). Inline policy `termux-device` = `aws/iam_policies/termux_user.json`:
+  list `s33ding-termux`, get/put objects in it, invoke Lambda `ec2-control`. Nothing else (delete is denied on purpose).
+- Its access key is in Termux `~/.aws/credentials` (`[default]`, region us-east-1, mode 600). Never print or commit it.
+- Rotate: `aws iam create-access-key --user-name termux --profile s33ding` piped straight into the phone file,
+  then `aws iam delete-access-key` for the old one. Admin work uses the PC profile `s33ding`, never the phone.
+
 ## adb from Termux to the same phone
 Android 8 has no Wireless debugging. From the PC, after each phone reboot: `adb tcpip 5555`.
 Then in Termux: `adb connect localhost:5555` and accept the prompt on the phone.
