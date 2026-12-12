@@ -39,10 +39,23 @@ log()       { echo "[ssh_con] $*" >&2; }
 port_open() { timeout 3 bash -c "</dev/tcp/$1/$PHONE_PORT" 2>/dev/null; }
 adb_ok()    { command -v adb >/dev/null && [ "$("${ADB[@]}" get-state 2>/dev/null)" = device ]; }
 
+# Phone Wi-Fi power saving stops answering ARP while idle, so the PC cannot find it.
+# Pinging the PC from the phone (through adb) wakes Wi-Fi and refreshes the PC's ARP entry.
+wake_wifi_via_adb() {
+  adb_ok || return 1
+  local pc_ip
+  pc_ip="$(ip route get "$PHONE_IP" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}')"
+  [ -n "$pc_ip" ] || return 1
+  log "Wi-Fi not answering: waking the phone's Wi-Fi (phone pings $pc_ip)"
+  "${ADB[@]}" shell ping -c 2 -W 2 "$pc_ip" >/dev/null 2>&1 || true
+}
+
 # Prints the host to use (PHONE_IP or 127.0.0.1), or fails.
 find_host() {
-  if [ "$mode" != usb ] && port_open "$PHONE_IP"; then
-    echo "$PHONE_IP"; return 0
+  if [ "$mode" != usb ]; then
+    if port_open "$PHONE_IP" || { wake_wifi_via_adb && port_open "$PHONE_IP"; }; then
+      echo "$PHONE_IP"; return 0
+    fi
   fi
   if [ "$mode" != wifi ] && adb_ok; then
     "${ADB[@]}" forward tcp:"$PHONE_PORT" tcp:"$PHONE_PORT" >/dev/null

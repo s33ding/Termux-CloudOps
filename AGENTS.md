@@ -55,6 +55,8 @@ Reproduce on a fresh Termux with `termux/termux_setup.sh` (set `PUBKEY=...` to a
 Pitfalls:
 - Termux has no `openssl` CLI (use Python `hashlib`). `pkill -f <pattern>` inside `ssh termux '...'` kills
   your own ssh shell when the pattern is in the command line. Use pid files or `pgrep -x`.
+- Phone Wi-Fi power saving: while idle the phone stops answering ARP, so PC to phone fails (ARP `INCOMPLETE`) even though
+  phone to PC works. Any packet from the phone fixes it (`adb shell ping -c2 <pc-ip>`). `ssh_con.sh` does this by itself.
 - Known pitfall: installing a package on an outdated Termux fails with
 `CANNOT LINK EXECUTABLE ... cannot locate symbol "_ZNSt6__ndk1..."`. Fix it with
 `pkg upgrade -y -o Dpkg::Options::=--force-confnew`, then reinstall.
