@@ -26,6 +26,8 @@ async function api(method, url, body) {
 }
 
 function show(view) {
+  // The three.js background is only for the login screen (bg.js stops rendering when logged in)
+  document.body.classList.toggle("logged-in", view === "app");
   $("login").hidden = view !== "login";
   $("app").hidden = view !== "app";
   if (view === "login") $("password").focus();

@@ -1,4 +1,5 @@
-// Animated three.js background: a slowly turning wireframe icosahedron inside a particle field.
+// Animated three.js background for the login screen: a slowly turning wireframe icosahedron inside a
+// particle field. It stops rendering while logged in (body.logged-in, set by app.js) and resumes on logout.
 import * as THREE from "three";
 
 const canvas = document.getElementById("bg");
@@ -55,5 +56,11 @@ function frame() {
   renderer.render(scene, camera);
 }
 
-if (reduceMotion) frame();
-else renderer.setAnimationLoop(frame);
+const loggedIn = () => document.body.classList.contains("logged-in");
+function update() {
+  if (loggedIn()) renderer.setAnimationLoop(null);   // no GPU/CPU work behind the file manager
+  else if (reduceMotion) frame();
+  else renderer.setAnimationLoop(frame);
+}
+new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+update();

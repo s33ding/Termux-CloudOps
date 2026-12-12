@@ -1,6 +1,6 @@
 # Drive: password-protected Downloads on the home network
 
-A static site (HTML/CSS/JS + three.js background) served by nginx, plus a small Python backend
+A static site (HTML/CSS/JS, three.js background on the login screen only) served by nginx, plus a small Python backend
 (standard library only) that lists, uploads, downloads and deletes files in the phone's
 Downloads folder.
 
