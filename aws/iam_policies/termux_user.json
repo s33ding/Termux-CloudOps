@@ -2,16 +2,19 @@
     "Version": "2012-10-17",
     "Statement": [
         {
-            "Sid": "ListTermuxBucket",
+            "Sid": "FullAccessTermuxBucket",
             "Effect": "Allow",
-            "Action": "s3:ListBucket",
-            "Resource": "arn:aws:s3:::s33ding-termux"
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::s33ding-termux",
+                "arn:aws:s3:::s33ding-termux/*"
+            ]
         },
         {
-            "Sid": "ReadWriteTermuxObjects",
+            "Sid": "ListBucketsForCli",
             "Effect": "Allow",
-            "Action": ["s3:GetObject", "s3:PutObject"],
-            "Resource": "arn:aws:s3:::s33ding-termux/*"
+            "Action": "s3:ListAllMyBuckets",
+            "Resource": "*"
         },
         {
             "Sid": "InvokeEc2Control",

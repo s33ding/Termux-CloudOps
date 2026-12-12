@@ -80,7 +80,7 @@ The `cannot get content of python-tkinter` exception during install is harmless.
 
 ## AWS
 - IAM user `termux` (account s33ding, no console). Inline policy `termux-device` = `aws/iam_policies/termux_user.json`:
-  list `s33ding-termux`, get/put objects in it, invoke Lambda `ec2-control`. Nothing else (delete is denied on purpose).
+  full access (`s3:*`) to bucket `s33ding-termux` only, list bucket names, invoke Lambda `ec2-control`. Other buckets are denied.
 - Its access key is in Termux `~/.aws/credentials` (`[default]`, region us-east-1, mode 600). Never print or commit it.
 - Rotate: `aws iam create-access-key --user-name termux --profile s33ding` piped straight into the phone file,
   then `aws iam delete-access-key` for the old one. Admin work uses the PC profile `s33ding`, never the phone.
