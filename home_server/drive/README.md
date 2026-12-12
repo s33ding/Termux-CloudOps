@@ -27,7 +27,7 @@ What you can do on the page:
   overlay, icon-only top bar, floating ▲ upload button, 56 px rows with size and date under the name, full-screen
   preview with swipe left/right, full-screen SITREP, status bar with CPU/MEM/BAT, safe areas for notches,
   16 px inputs (no iOS zoom).
-- Tactical console look: black, night-vision green, monospace, square corners, Zulu (UTC) clock, `[DIR] [IMG] [VID]` tags.
+- Tactical console look: black, night-vision green, monospace, square corners, Zulu (UTC) clock, `[DIR] [IMG] [VID]` tags. Text is sentence case (first letter upper case); only codes and acronyms (DIR, CPU, MEM) are all caps.
 - **SITREP (phone telemetry):** live gauges in the status bar (CPU, MEM, TMP, BAT, every 5 s). Click the bar,
   ◉ SITREP or press `S` for the panel (every 2 s): per-core clock, memory and swap, temperatures, battery,
   services (sshd, nginx, postgres, seaweedfs, crond, drive) with uptime, and the top 6 processes.

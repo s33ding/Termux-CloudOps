@@ -16,15 +16,15 @@
 
   <!-- ===================== login ===================== -->
   <main id="login" class="card login" hidden>
-    <div class="classification">ACESSO RESTRITO // GALAXY.OPS</div>
-    <h1>DRIVE<span class="blink">_</span></h1>
-    <p class="muted">TERMINAL DE ARQUIVOS · NÓ SM-A910F</p>
+    <div class="classification">Acesso restrito // galaxy.ops</div>
+    <h1>Drive<span class="blink">_</span></h1>
+    <p class="muted">Terminal de arquivos · nó SM-A910F</p>
     <form id="login-form">
       <div class="password-field">
-        <input id="password" type="password" placeholder="CÓDIGO DE ACESSO" autocomplete="current-password" required autofocus>
+        <input id="password" type="password" placeholder="Código de acesso" autocomplete="current-password" required autofocus>
         <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">◎</button>
       </div>
-      <button type="submit" id="login-btn">AUTENTICAR</button>
+      <button type="submit" id="login-btn">Autenticar</button>
     </form>
     <p id="login-error" class="error" role="alert"></p>
   </main>
@@ -32,16 +32,16 @@
   <!-- ===================== app ===================== -->
   <div id="app" hidden>
     <header class="topbar">
-      <div class="brand">◆ <span>GALAXY.OPS // DRIVE</span></div>
+      <div class="brand">◆ <span>Galaxy.ops // Drive</span></div>
       <nav id="stores" class="tabs" aria-label="Armazenamento"></nav>
       <div class="search">
-        <input id="search" type="search" placeholder="BUSCAR  [ / ]" aria-label="Buscar nesta pasta">
+        <input id="search" type="search" placeholder="Buscar  [ / ]" aria-label="Buscar nesta pasta">
       </div>
       <div class="actions">
-        <label class="button" title="Enviar arquivos">▲<span class="lbl"> ENVIAR</span><input id="file-input" type="file" multiple hidden></label>
-        <button id="mkdir" class="secondary" title="Nova pasta" aria-label="Nova pasta">＋<span class="lbl"> PASTA</span></button>
-        <button id="sitrep-open" class="secondary" title="Telemetria do celular" aria-label="SITREP">◉<span class="lbl"> SITREP</span></button>
-        <button id="logout" class="secondary" title="Sair" aria-label="Sair">⏻<span class="lbl"> SAIR</span></button>
+        <label class="button" title="Enviar arquivos">▲<span class="lbl"> Enviar</span><input id="file-input" type="file" multiple hidden></label>
+        <button id="mkdir" class="secondary" title="Nova pasta" aria-label="Nova pasta">＋<span class="lbl"> Pasta</span></button>
+        <button id="sitrep-open" class="secondary" title="Telemetria do celular" aria-label="SITREP">◉<span class="lbl"> Sitrep</span></button>
+        <button id="logout" class="secondary" title="Sair" aria-label="Sair">⏻<span class="lbl"> Sair</span></button>
       </div>
     </header>
 
@@ -78,7 +78,7 @@
     <label class="fab button" title="Enviar arquivos" aria-label="Enviar arquivos">▲<input id="file-input-fab" type="file" multiple hidden></label>
 
     <footer class="statusbar" id="statusbar" title="Clique para abrir o SITREP">
-      <span><i class="dot"></i><span class="hide-sm"> SYS ONLINE</span></span>
+      <span><i class="dot"></i><span class="hide-sm"> Sistema online</span></span>
       <span id="status-store" class="hide-sm">—</span>
       <span id="status-count" class="hide-sm"></span>
       <span class="grow"></span>
@@ -113,7 +113,7 @@
       <div class="preview-actions">
         <button id="preview-prev" class="icon-btn" title="Anterior (←)" aria-label="Anterior">‹</button>
         <button id="preview-next" class="icon-btn" title="Próximo (→)" aria-label="Próximo">›</button>
-        <a id="preview-download" class="button small" title="Baixar">▼ BAIXAR</a>
+        <a id="preview-download" class="button small" title="Baixar">▼ Baixar</a>
         <button id="preview-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
       </div>
     </header>
@@ -123,40 +123,40 @@
   <!-- telemetry -->
   <dialog id="sitrep" class="modal sitrep">
     <header>
-      <h2>SITREP // SM-A910F</h2>
+      <h2>Sitrep // SM-A910F</h2>
       <span id="sitrep-time" class="muted"></span>
       <button id="sitrep-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
     </header>
     <div class="sitrep-grid">
       <section>
-        <h3>CPU <span class="muted" title="Android bloqueia /proc/stat: carga = clock atual / máximo, média dos núcleos">(CLOCK)</span></h3>
+        <h3>CPU <span class="muted" title="Android bloqueia /proc/stat: carga = clock atual / máximo, média dos núcleos">(clock)</span></h3>
         <div class="big" id="s-cpu">--</div>
         <div id="s-cores" class="cores"></div>
-        <div class="kv"><span>SERVIDOR (TERMUX)</span><b id="s-server">--</b></div>
+        <div class="kv"><span>Servidor (Termux)</span><b id="s-server">--</b></div>
       </section>
       <section>
-        <h3>MEMÓRIA</h3>
+        <h3>Memória</h3>
         <div class="big" id="s-mem">--</div>
         <div class="meter"><div id="s-mem-bar"></div></div>
-        <div class="kv"><span>USADA / TOTAL</span><b id="s-mem-text">--</b></div>
+        <div class="kv"><span>Usada / total</span><b id="s-mem-text">--</b></div>
         <div class="meter thin"><div id="s-swap-bar"></div></div>
-        <div class="kv"><span>SWAP</span><b id="s-swap-text">--</b></div>
+        <div class="kv"><span>Swap</span><b id="s-swap-text">--</b></div>
       </section>
       <section>
-        <h3>ENERGIA / TÉRMICO</h3>
-        <div class="kv"><span>BATERIA</span><b id="s-bat">--</b></div>
+        <h3>Energia / térmico</h3>
+        <div class="kv"><span>Bateria</span><b id="s-bat">--</b></div>
         <div class="meter"><div id="s-bat-bar"></div></div>
-        <div class="kv"><span>TEMP CPU</span><b id="s-tcpu">--</b></div>
-        <div class="kv"><span>TEMP PLACA</span><b id="s-tboard">--</b></div>
-        <div class="kv"><span>TEMP BATERIA</span><b id="s-tbat">--</b></div>
+        <div class="kv"><span>Temp CPU</span><b id="s-tcpu">--</b></div>
+        <div class="kv"><span>Temp placa</span><b id="s-tboard">--</b></div>
+        <div class="kv"><span>Temp bateria</span><b id="s-tbat">--</b></div>
       </section>
       <section>
-        <h3>SERVIÇOS</h3>
+        <h3>Serviços</h3>
         <ul id="s-services" class="services"></ul>
       </section>
       <section class="wide">
-        <h3>PROCESSOS <span class="muted">(TOP 6)</span></h3>
-        <table class="procs"><thead><tr><th>PID</th><th>NOME</th><th class="num">CPU</th><th class="num">RAM</th></tr></thead><tbody id="s-procs"></tbody></table>
+        <h3>Processos <span class="muted">(top 6)</span></h3>
+        <table class="procs"><thead><tr><th>PID</th><th>Nome</th><th class="num">CPU</th><th class="num">RAM</th></tr></thead><tbody id="s-procs"></tbody></table>
       </section>
     </div>
   </dialog>

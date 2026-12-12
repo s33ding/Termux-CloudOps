@@ -26,7 +26,7 @@ const fmtSize = (n) => {
 const fmtDate = (s) => {   // military style: 12DEZ26 1435
   if (!s) return "";
   const d = new Date(s * 1000);
-  const mon = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"][d.getMonth()];
+  const mon = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][d.getMonth()];
   const p = (n) => String(n).padStart(2, "0");
   return `${p(d.getDate())}${mon}${String(d.getFullYear()).slice(2)} ${p(d.getHours())}${p(d.getMinutes())}`;
 };
@@ -73,7 +73,7 @@ async function api(method, url, body) {
   return data;
 }
 const translate = (msg) => ({
-  "wrong password": "ACESSO NEGADO: código incorreto",
+  "wrong password": "Acesso negado: código incorreto",
   "not found": "Não encontrado",
   "forbidden": "Sem permissão para isso",
   "a file or folder with that name already exists": "Já existe um item com esse nome",
@@ -136,7 +136,7 @@ $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("login-error").textContent = "";
   $("login-btn").disabled = true;
-  $("login-btn").textContent = "VERIFICANDO…";
+  $("login-btn").textContent = "Verificando…";
   try {
     await api("POST", "/api/login", { password: $("password").value });
     $("password").value = "";
@@ -148,7 +148,7 @@ $("login-form").addEventListener("submit", async (e) => {
     $("login").classList.add("shake");
   } finally {
     $("login-btn").disabled = false;
-    $("login-btn").textContent = "AUTENTICAR";
+    $("login-btn").textContent = "Autenticar";
   }
 });
 
@@ -174,7 +174,7 @@ function renderStores() {
   $("stores").replaceChildren(...state.stores.map((s) =>
     el("button", {
       className: `tab${s.id === state.store ? " active" : ""}`,
-      textContent: `[${String(state.stores.indexOf(s) + 1).padStart(2, "0")}] ${s.label.toUpperCase()}`,
+      textContent: `[${String(state.stores.indexOf(s) + 1).padStart(2, "0")}] ${s.label}`,
       onclick: () => go(s.id, ""),
     })));
 }
@@ -255,15 +255,15 @@ function render() {
 
   const files = items.filter((i) => !i.dir);
   const total = files.reduce((s, i) => s + i.size, 0);
-  $("status-store").textContent = `${(state.stores.find((s) => s.id === state.store)?.label || "").toUpperCase()} :: /${state.path}`;
-  $("status-count").textContent = `${state.items.length} OBJ`;
+  $("status-store").textContent = `${state.stores.find((s) => s.id === state.store)?.label || ""} :: /${state.path}`;
+  $("status-count").textContent = `${state.items.length} obj`;
   $("count").textContent = state.items.length
     ? `${items.length}${state.filter ? ` de ${state.items.length}` : ""} itens${files.length ? ` · ${fmtSize(total)}` : ""}`
     : "";
 
   $("files").replaceChildren(...items.map(row));
   if (!$("state").hidden && $("state").classList.contains("error")) return;
-  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ▲ ENVIAR.");
+  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ▲ Enviar.");
   else if (!items.length) setState("empty", `Nada com “${state.filter}” nesta pasta.`);
   else setState(null);
 }
@@ -534,7 +534,7 @@ function renderSystem(s) {
     return el("div", { className: "core", title: c.online ? `${c.cur_mhz} / ${c.max_mhz} MHz` : "offline" },
       el("span", { textContent: `C${i}` }),
       el("div", { className: "meter thin" }, el("div", { className: c.online ? level(p, 80, 95) : "off", style: `width:${p}%` })),
-      el("b", { textContent: c.online ? `${c.cur_mhz}` : "OFF" }));
+      el("b", { textContent: c.online ? `${c.cur_mhz}` : "Off" }));
   }));
   $("s-server").textContent = `${s.cpu.server_pct}%`;
   $("s-mem").textContent = `${memP}%`;
@@ -544,15 +544,15 @@ function renderSystem(s) {
   const swapP = pct(s.memory.swap_used_mb, s.memory.swap_total_mb);
   meter("s-swap-bar", swapP, level(swapP, 60, 85));
   $("s-swap-text").textContent = `${s.memory.swap_used_mb} / ${s.memory.swap_total_mb} MB`;
-  $("s-bat").textContent = b.pct < 0 ? "--" : `${b.pct}% · ${b.status.toUpperCase()}`;
+  $("s-bat").textContent = b.pct < 0 ? "--" : `${b.pct}% · ${b.status}`;
   meter("s-bat-bar", Math.max(0, b.pct), b.pct < 20 ? "crit" : b.pct < 40 ? "warn" : "ok");
   const deg = (v) => (v == null ? "--" : `${v.toFixed(1)} °C`);
   $("s-tcpu").textContent = deg(t);
   $("s-tboard").textContent = deg(s.temperature.board_c);
   $("s-tbat").textContent = deg(b.temp_c);
   $("s-services").replaceChildren(...s.services.map((v) =>
-    el("li", { className: v.up ? "up" : "down" }, el("i"), el("span", { textContent: v.name.toUpperCase() }),
-       el("b", { textContent: v.up ? fmtUp(v.uptime_s) : "DOWN" }))));
+    el("li", { className: v.up ? "up" : "down" }, el("i"), el("span", { textContent: v.name.charAt(0).toUpperCase() + v.name.slice(1) }),
+       el("b", { textContent: v.up ? fmtUp(v.uptime_s) : "Down" }))));
   $("s-procs").replaceChildren(...s.top.map((p) =>
     el("tr", {}, el("td", { className: "muted", textContent: p.pid }), el("td", { textContent: p.name }),
        el("td", { className: "num", textContent: `${p.cpu_pct}%` }), el("td", { className: "num", textContent: `${p.rss_mb} MB` }))));
