@@ -9,7 +9,7 @@ adb shell            # shell on the phone
 
 ## In Termux (phone controlling itself)
 ```
-bash termux_setup.sh
+bash ../../termux/termux_setup.sh   # see termux/README.md
 ```
 Connect adb to the same phone over TCP:
 - Android 11+: Developer options > Wireless debugging > "Pair device with pairing code", then

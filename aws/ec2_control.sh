@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Define the base password
-base_password="M@g!c"
+# Fixed part of the password, read from the environment (do not hardcode it)
+base_password="${EC2_PASSWORD_SUFFIX:?Set EC2_PASSWORD_SUFFIX (the fixed part of the Lambda password)}"
 
 while true; do
     # Display the menu

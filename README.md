@@ -5,6 +5,30 @@ Subject: Integrative Project 4.
 Professor: Sérgio da Costa Côrtes.
 Student: Roberto Moreira Diniz
 
+## Repository layout
+
+| Folder | Runs on | Contents |
+|---|---|---|
+| [`termux/`](termux/) | Phone (Termux) | Base setup: packages, sshd on port 8022, bashrc, AWS CLI |
+| [`android_tools/`](android_tools/) | PC | adb, scrcpy and UAD-ng (debloater) installers |
+| [`home_server/`](home_server/) | Phone (Termux) | nginx hello world on port 8080 |
+| [`iot/`](iot/) | Phone + AWS | Sensor collection (Termux-API), S3 / Lambda / DynamoDB pipeline |
+| [`aws/`](aws/) | Phone + AWS | Start and stop EC2 through Lambda, IAM policies |
+
+Also see [`AGENTS.md`](AGENTS.md) (how an AI agent reaches the phone) and [`TASKS.md`](TASKS.md) (DevOps roadmap).
+
+### Quick start
+```bash
+# On the phone, in Termux
+pkg install -y git && git clone https://github.com/s33ding/Termux-CloudOps.git && cd Termux-CloudOps
+bash termux/termux_setup.sh
+bash home_server/setup_nginx.sh
+
+# On the PC
+./android_tools/install_android_tools.sh
+ssh -p 8022 <phone-ip>
+```
+
 ## Introduction
 In the field of data engineering, my project delves into a distinctive intersection: the combination of data from Android smartphone sensors with cloud technology. My main objectives encompass understanding how to leverage mobile sensor data and achieve integration with cloud services, with an emphasis on building effective data pipelines.
 

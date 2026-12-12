@@ -43,7 +43,7 @@ Use it only to bootstrap, then switch to SSH.
 
 ## Installed in Termux
 Full `pkg upgrade` done, plus: `openssh git curl wget python nano jq termux-api android-tools nginx`.
-Reproduce on a fresh Termux with `android_tools/adb/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
+Reproduce on a fresh Termux with `termux/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
 
 Known pitfall: installing a package on an outdated Termux fails with
 `CANNOT LINK EXECUTABLE ... cannot locate symbol "_ZNSt6__ndk1..."`. Fix it with
@@ -64,7 +64,8 @@ Then in Termux: `adb connect localhost:5555` and accept the prompt on the phone.
 ## Repo layout
 - `android_tools/`: adb (PC and Termux), scrcpy (PC) and uad-ng (PC) installers.
 - `home_server/`: nginx hello world on Termux.
-- `aws/`, `iot/`, `configuring_termux/`: the original Termux to AWS project.
+- `termux/`: Termux setup scripts (run on the phone).
+- `aws/`, `iot/`: the original Termux to AWS project.
 
 ## Cautions
 - Ask before: `git push` (public repo), exposing ports to the internet (router port forwarding),
