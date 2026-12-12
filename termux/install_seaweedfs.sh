@@ -64,8 +64,8 @@ exec $BIN server \\
   -dir=$DATA \\
   -master.port=9333 -master.dir=$DATA/master -master.volumeSizeLimitMB=1024 \\
   -volume.port=8081 -volume.dir.idx=$DATA/volume -volume.max=8 \\
-  -filer -filer.port=8888 \\
-  -s3 -s3.port=8333 -s3.config=$CONF/s3.json \\
+  -filer -filer.port=8888 -filer.localSocket=$PREFIX/tmp/seaweedfs-filer-8888.sock \\
+  -s3 -s3.port=8333 -s3.config=$CONF/s3.json -s3.localSocket=$PREFIX/tmp/seaweedfs-s3-8333.sock \\
   2>&1
 EOF
 chmod +x "$SVC/run"
