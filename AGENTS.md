@@ -15,7 +15,8 @@ Read this first. It tells you how to get a shell inside Termux without asking th
 ## 1. Fast path: SSH into Termux (preferred)
 The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd listens on port 8022.
 
-The PC `~/.ssh/config` has two aliases:
+`./ssh_con.sh [cmd]` in the repo root tries Wi-Fi, then USB, and starts sshd by typing into Termux if needed.
+The PC `~/.ssh/config` also has two aliases:
 ```bash
 ssh termux        # Wi-Fi: 192.168.15.30:8022, user u0_a183
 ssh termux-usb    # USB: runs `adb forward tcp:8022 tcp:8022` by itself (ProxyCommand + nc)

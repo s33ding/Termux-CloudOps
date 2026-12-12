@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Connect from the PC to Termux on the phone over SSH (port 8022).
+#
+# Order: Wi-Fi first, then USB (adb forward). If sshd is down but the phone is on adb,
+# it opens Termux, types `sshd` there, and retries.
+#
+# Usage:
+#   ./ssh_con.sh                 # interactive shell
+#   ./ssh_con.sh 'uptime'        # run one command
+#   ./ssh_con.sh --usb           # force USB
+#   ./ssh_con.sh --wifi          # force Wi-Fi
+#
+# Settings (env vars):
+#   PHONE_IP    phone Wi-Fi IP        (default 192.168.15.30)
+#   PHONE_USER  Termux user (whoami)  (default u0_a183)
+#   PHONE_PORT  sshd port             (default 8022)
+#   SSH_KEY     private key           (default ~/.ssh/id_ed25519)
+#   ADB_SERIAL  adb device serial, when several are connected
+set -euo pipefail
+
+PHONE_IP="${PHONE_IP:-192.168.15.30}"
+PHONE_USER="${PHONE_USER:-u0_a183}"
+PHONE_PORT="${PHONE_PORT:-8022}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+ADB=(adb)
+[ -n "${ADB_SERIAL:-}" ] && ADB+=(-s "$ADB_SERIAL")
+
+mode=auto
+case "${1:-}" in
+  --usb)  mode=usb;  shift ;;
+  --wifi) mode=wifi; shift ;;
+  -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+esac
+
+SSH_OPTS=(-p "$PHONE_PORT" -i "$SSH_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5
+          -o HostKeyAlias=termux -o StrictHostKeyChecking=accept-new)
+
+log()       { echo "[ssh_con] $*" >&2; }
+port_open() { timeout 3 bash -c "</dev/tcp/$1/$PHONE_PORT" 2>/dev/null; }
+adb_ok()    { command -v adb >/dev/null && [ "$("${ADB[@]}" get-state 2>/dev/null)" = device ]; }
+
+# Prints the host to use (PHONE_IP or 127.0.0.1), or fails.
+find_host() {
+  if [ "$mode" != usb ] && port_open "$PHONE_IP"; then
+    echo "$PHONE_IP"; return 0
+  fi
+  if [ "$mode" != wifi ] && adb_ok; then
+    "${ADB[@]}" forward tcp:"$PHONE_PORT" tcp:"$PHONE_PORT" >/dev/null
+    # adb forward accepts the TCP connection even when sshd is down, so test a real SSH login
+    if ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$PHONE_USER@127.0.0.1" true 2>/dev/null; then
+      echo 127.0.0.1; return 0
+    fi
+  fi
+  return 1
+}
+
+start_sshd_via_adb() {
+  adb_ok || return 1
+  log "sshd not reachable: opening Termux and typing 'sshd' on the phone"
+  "${ADB[@]}" shell input keyevent 224                                   # wake screen
+  "${ADB[@]}" shell am start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
+  sleep 3
+  "${ADB[@]}" shell input text sshd
+  "${ADB[@]}" shell input keyevent 66                                    # Enter
+  sleep 3
+}
+
+if host="$(find_host)" || { start_sshd_via_adb && host="$(find_host)"; }; then
+  log "connecting to $PHONE_USER@$host:$PHONE_PORT"
+  exec ssh "${SSH_OPTS[@]}" "$PHONE_USER@$host" "$@"
+fi
+
+log "could not reach Termux."
+log "On the phone: open Termux and run 'sshd'. Check Wi-Fi ($PHONE_IP) or the USB cable (adb devices)."
+exit 1

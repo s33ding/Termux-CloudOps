@@ -26,7 +26,7 @@ bash home_server/setup_nginx.sh
 
 # On the PC
 ./android_tools/install_android_tools.sh
-ssh -p 8022 <phone-ip>
+./ssh_con.sh            # SSH into Termux: Wi-Fi, then USB, starts sshd through adb if needed
 ```
 
 ## Introduction
