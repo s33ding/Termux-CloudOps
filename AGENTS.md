@@ -18,7 +18,7 @@ The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd l
 sshd is supervised by termux-services (`sv status sshd`, needs `SVDIR=$PREFIX/var/service` in SSH sessions).
 `ssh-on` / `ssh-off` (scripts in the Downloads start folder, aliases in the bashrc) turn it on and off. `~/.ssh_off` = off on purpose: do not turn it back on without asking.
 PostgreSQL 18: termux-services `postgres`, localhost:5432 only, socket auth trust, TCP password in `~/.pgpass` (never print it). Setup: `termux/install_postgres.sh`.
-SeaweedFS 4.57: termux-services `seaweedfs`, all ports on 127.0.0.1 (master 9333, volume 8081, filer 8888, S3 8333). S3 keys in `~/.config/seaweedfs/s3.json` (never print). Setup: `termux/install_seaweedfs.sh`.
+SeaweedFS 4.57: termux-services `seaweedfs`, all ports on 127.0.0.1 (master 9333, volume 8081, filer 8888, S3 8333). S3 keys in `~/.config/seaweedfs/s3.json` (never print). AWS CLI profile `seaweedfs` on the phone uses them (`aws --profile seaweedfs s3 ls`). Setup: `termux/install_seaweedfs.sh`.
 Screen without cable: `./screen_wifi.sh` (needs `adb tcpip 5555` from USB once per boot on Android 8).
 `./ssh_con.sh [cmd]` in the repo root tries Wi-Fi, then USB, and starts sshd by typing into Termux if needed.
 The PC `~/.ssh/config` also has two aliases:
