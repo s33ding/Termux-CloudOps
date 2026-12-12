@@ -7,6 +7,7 @@
 | `create_bashrc.sh` + `my_bashrc.txt` | Install the custom `~/.bashrc`. |
 | `ssh-on.sh` / `ssh-off.sh` | Turn sshd on (kept alive by termux-services) or off. Copied to the start folder (Downloads). |
 | `install_postgres.sh` | PostgreSQL 18 on localhost:5432, kept running by termux-services. See below. |
+| `install_seaweedfs.sh` | SeaweedFS (S3-compatible object storage + filer), localhost only, kept running by termux-services. See below. |
 | `con_termux.sh` | Print the SSH command from a JSON file pointed to by `$TERMUX_CRED`. |
 
 ```
@@ -87,6 +88,36 @@ bash install_postgres.sh     # in Termux; safe to re-run, never touches an exist
   then `aws s3 cp` it to `s3://s33ding-termux/backups/`.
 - Pitfall: when the service folder exists, runsv starts postgres on an empty data folder and `initdb` then fails with
   `lock file "postmaster.pid" already exists`. The script runs `sv down postgres` before `initdb` to avoid that.
+
+## SeaweedFS (`install_seaweedfs.sh`)
+Self-hosted S3-compatible storage on the phone. It's not packaged in Termux, so the script downloads the official
+`linux_arm64` build (version in `SEAWEED_VERSION`, default 4.57), checks its `.md5`, and installs `$PREFIX/bin/weed`.
+
+```
+bash install_seaweedfs.sh    # in Termux; safe to re-run (keeps data and keys)
+```
+
+| Part | Port (127.0.0.1 only) | |
+|---|---|---|
+| master | 9333 | `curl localhost:9333/cluster/status` |
+| volume | 8081 | 8080 is taken by nginx |
+| filer | 8888 | HTTP file browser/API |
+| S3 API | 8333 | needs keys |
+
+- Data: `~/seaweedfs` (master, volume, filer). Logs: `~/seaweedfs/log/current`.
+- Service: `sv status|restart|down|up seaweedfs` (`$PREFIX/var/service/seaweedfs/run`, written by the script).
+  It uses about 80 MB of RAM. Limits: volumes of 1 GB, at most 8.
+- S3 keys: `~/.config/seaweedfs/s3.json` (mode 600). Use them without printing:
+  ```
+  eval "$(python -c "import json,os;c=json.load(open(os.path.expanduser('~/.config/seaweedfs/s3.json')))['identities'][0]['credentials'][0];print('export AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s'%(c['accessKey'],c['secretKey']))")"
+  aws --endpoint-url http://127.0.0.1:8333 s3 mb s3://my-bucket
+  aws --endpoint-url http://127.0.0.1:8333 s3 cp file.txt s3://my-bucket/
+  ```
+- From the PC (SSH tunnel, nothing opened on the network):
+  `ssh -N -L 8333:localhost:8333 -L 8888:localhost:8888 termux &`, then use `http://localhost:8333` as the S3 endpoint
+  and `http://localhost:8888` for the filer UI.
+- Pitfalls: Android has no `/tmp`, so the service passes `-grpc.localSocketDir=$PREFIX/tmp` (without it weed exits with
+  `stat /tmp: no such file or directory`). `sv restart` prints `timeout` because shutdown takes more than 7 s, but the restart still happens.
 
 ## Phone screen without the cable (`../screen_wifi.sh`, run on the PC)
 ```

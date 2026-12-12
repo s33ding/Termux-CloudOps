@@ -18,6 +18,7 @@ The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd l
 sshd is supervised by termux-services (`sv status sshd`, needs `SVDIR=$PREFIX/var/service` in SSH sessions).
 `ssh-on` / `ssh-off` (scripts in the Downloads start folder, aliases in the bashrc) turn it on and off. `~/.ssh_off` = off on purpose: do not turn it back on without asking.
 PostgreSQL 18: termux-services `postgres`, localhost:5432 only, socket auth trust, TCP password in `~/.pgpass` (never print it). Setup: `termux/install_postgres.sh`.
+SeaweedFS 4.57: termux-services `seaweedfs`, all ports on 127.0.0.1 (master 9333, volume 8081, filer 8888, S3 8333). S3 keys in `~/.config/seaweedfs/s3.json` (never print). Setup: `termux/install_seaweedfs.sh`.
 Screen without cable: `./screen_wifi.sh` (needs `adb tcpip 5555` from USB once per boot on Android 8).
 `./ssh_con.sh [cmd]` in the repo root tries Wi-Fi, then USB, and starts sshd by typing into Termux if needed.
 The PC `~/.ssh/config` also has two aliases:
@@ -57,6 +58,7 @@ Full `pkg upgrade` done, plus: `openssh git curl wget python nano jq termux-api 
 Reproduce on a fresh Termux with `termux/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
 
 Pitfalls:
+- Android has no `/tmp`: use `$PREFIX/tmp` (`TMPDIR`). Go programs may need a flag for it.
 - Termux has no `openssl` CLI (use Python `hashlib`). `pkill -f <pattern>` inside `ssh termux '...'` kills
   your own ssh shell when the pattern is in the command line. Use pid files or `pgrep -x`.
 - Phone Wi-Fi power saving: while idle the phone stops answering ARP, so PC to phone fails (ARP `INCOMPLETE`) even though
