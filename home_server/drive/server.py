@@ -12,6 +12,7 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   POST   /api/login                         {"password": "..."}  -> sets session cookie
   POST   /api/logout
   GET    /api/stores                        available storages
+  GET    /api/system                        phone telemetry: CPU, memory, temperature, battery, services
   GET    /api/files?path=dir                list a folder
   GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
   PUT    /api/upload?path=dir&name=f        raw request body = file content
@@ -471,6 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             handler = {
                 ("POST", "/api/logout"): self.logout,
                 ("GET", "/api/stores"): self.stores,
+                ("GET", "/api/system"): self.system,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
@@ -538,6 +540,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def stores(self):
         self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label} for s in STORES.values()])
+
+    def system(self):
+        import sysinfo  # next to this file
+        self.send_json(HTTPStatus.OK, sysinfo.snapshot())
 
     def list_files(self):
         q = self.query()

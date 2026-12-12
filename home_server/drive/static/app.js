@@ -23,13 +23,12 @@ const fmtSize = (n) => {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
 };
-const fmtDate = (s) => {
+const fmtDate = (s) => {   // military style: 12DEZ26 1435
   if (!s) return "";
-  const d = new Date(s * 1000), now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  return sameDay
-    ? `hoje ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  const d = new Date(s * 1000);
+  const mon = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"][d.getMonth()];
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}${mon}${String(d.getFullYear()).slice(2)} ${p(d.getHours())}${p(d.getMinutes())}`;
 };
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const q = (params) => new URLSearchParams(params).toString();
@@ -52,8 +51,8 @@ const kind = (item) => {
   const e = ext(item.name);
   return Object.keys(TYPES).find((k) => TYPES[k].includes(e)) || "file";
 };
-const ICONS = { dir: "📁", bucket: "🪣", image: "🖼️", video: "🎬", audio: "🎵", pdf: "📕", text: "📝",
-                archive: "🗜️", apk: "🤖", sheet: "📊", doc: "📄", file: "📄" };
+const ICONS = { dir: "DIR", bucket: "S3", image: "IMG", video: "VID", audio: "AUD", pdf: "PDF", text: "TXT",
+                archive: "ZIP", apk: "APK", sheet: "XLS", doc: "DOC", file: "BIN" };
 const iconFor = (item) =>
   item.dir && state.store === "seaweed" && (state.path === "buckets" || item.name === "buckets") ? ICONS.bucket : ICONS[kind(item)];
 const previewable = (item) => ["image", "video", "audio", "pdf", "text"].includes(kind(item));
@@ -74,7 +73,7 @@ async function api(method, url, body) {
   return data;
 }
 const translate = (msg) => ({
-  "wrong password": "Senha incorreta",
+  "wrong password": "ACESSO NEGADO: código incorreto",
   "not found": "Não encontrado",
   "forbidden": "Sem permissão para isso",
   "a file or folder with that name already exists": "Já existe um item com esse nome",
@@ -137,7 +136,7 @@ $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("login-error").textContent = "";
   $("login-btn").disabled = true;
-  $("login-btn").textContent = "Entrando…";
+  $("login-btn").textContent = "VERIFICANDO…";
   try {
     await api("POST", "/api/login", { password: $("password").value });
     $("password").value = "";
@@ -149,7 +148,7 @@ $("login-form").addEventListener("submit", async (e) => {
     $("login").classList.add("shake");
   } finally {
     $("login-btn").disabled = false;
-    $("login-btn").textContent = "Entrar";
+    $("login-btn").textContent = "AUTENTICAR";
   }
 });
 
@@ -174,7 +173,7 @@ function renderStores() {
   $("stores").replaceChildren(...state.stores.map((s) =>
     el("button", {
       className: `tab${s.id === state.store ? " active" : ""}`,
-      textContent: s.id === "local" ? "📱 " + s.label : "🌱 " + s.label,
+      textContent: `[${String(state.stores.indexOf(s) + 1).padStart(2, "0")}] ${s.label.toUpperCase()}`,
       onclick: () => go(s.id, ""),
     })));
 }
@@ -255,6 +254,8 @@ function render() {
 
   const files = items.filter((i) => !i.dir);
   const total = files.reduce((s, i) => s + i.size, 0);
+  $("status-store").textContent = `${(state.stores.find((s) => s.id === state.store)?.label || "").toUpperCase()} :: /${state.path}`;
+  $("status-count").textContent = `${state.items.length} OBJ`;
   $("count").textContent = state.items.length
     ? `${items.length}${state.filter ? ` de ${state.items.length}` : ""} itens${files.length ? ` · ${fmtSize(total)}` : ""}`
     : "";
@@ -275,7 +276,7 @@ function row(item) {
     else location.href = fileUrl(full);
   };
   const name = el("a", { className: "name", href: item.dir ? "#" : fileUrl(full), onclick: open, title: item.name },
-                  el("span", { className: "icon", textContent: iconFor(item) }),
+                  el("span", { className: `icon tag-${kind(item)}`, textContent: iconFor(item) }),
                   el("span", { className: "label", textContent: item.name }));
   const btn = (icon, title, fn, cls = "") =>
     el("button", { className: `icon-btn ${cls}`, textContent: icon, title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } });
@@ -430,9 +431,9 @@ async function renderPreview() {
   const k = kind(item);
   if (k === "image") body.replaceChildren(el("img", { src, alt: item.name }));
   else if (k === "video") body.replaceChildren(el("video", { src, controls: true, autoplay: true, playsInline: true }));
-  else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "🎵" }),
+  else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "[ AUD ]" }),
                                                   el("audio", { src, controls: true, autoplay: true })));
-  else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "📕" }),
+  else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "[ PDF ]" }),
                                                 el("a", { className: "button", href: src, target: "_blank", rel: "noopener", textContent: "Abrir PDF em nova aba" })));
   else if (k === "text") {
     body.replaceChildren(el("pre", { className: "muted", textContent: "Carregando…" }));
@@ -470,18 +471,101 @@ addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") step(1);
     return;
   }
-  if ($("dialog").open || typing) {
+  if ($("dialog").open || $("sitrep").open || typing) {
     if (e.key === "Escape" && e.target === $("search")) { $("search").value = ""; state.filter = ""; render(); $("search").blur(); }
     return;
   }
+  if ($("sitrep").open) return;
   if (e.key === "/") { e.preventDefault(); $("search").focus(); }
+  if (e.key === "s" || e.key === "S") { e.preventDefault(); openSitrep(); }
   if (e.key === "Backspace" && state.path) { e.preventDefault(); $("up").click(); }
 });
+
+// ---------------------------------------------------------------- zulu clock
+const tick = () => { $("zulu").textContent = new Date().toISOString().slice(11, 19) + "Z"; };
+tick();
+setInterval(tick, 1000);
+
+// ---------------------------------------------------------------- telemetry (SITREP)
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const level = (p, warn = 75, crit = 90) => (p >= crit ? "crit" : p >= warn ? "warn" : "ok");
+const fmtUp = (s) => {
+  if (s == null) return "—";
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d${String(h).padStart(2, "0")}h` : h ? `${h}h${String(m).padStart(2, "0")}m` : `${m}m${String(s % 60).padStart(2, "0")}s`;
+};
+function gauge(id, text, lvl, title) {
+  const g = $(id);
+  g.querySelector("b").textContent = text;
+  g.className = `gauge ${lvl}`;
+  g.title = title;
+}
+function meter(id, p, lvl) { $(id).style.width = `${Math.min(100, p)}%`; $(id).className = lvl; }
+
+function renderSystem(s) {
+  const memP = pct(s.memory.used_mb, s.memory.total_mb);
+  const t = s.temperature.cpu_c;
+  const b = s.battery;
+  const charging = /charg/i.test(b.status) && !/dis/i.test(b.status);
+  gauge("g-cpu", `${Math.round(s.cpu.load_pct)}%`, level(s.cpu.load_pct, 80, 95), "Clock médio dos núcleos (Android bloqueia /proc/stat)");
+  gauge("g-mem", `${memP}%`, level(memP, 85, 95), `${s.memory.used_mb} / ${s.memory.total_mb} MB`);
+  gauge("g-tmp", t == null ? "--" : `${Math.round(t)}°C`, t == null ? "ok" : level(t, 55, 70), "Temperatura da CPU");
+  gauge("g-bat", b.pct < 0 ? "--" : `${b.pct}%${charging ? "⚡" : ""}`, b.pct >= 0 && b.pct < 20 && !charging ? "crit" : "ok", b.status);
+
+  if (!$("sitrep").open) return;
+  $("sitrep-time").textContent = new Date(s.time * 1000).toISOString().slice(11, 19) + "Z";
+  $("s-cpu").textContent = `${Math.round(s.cpu.load_pct)}%`;
+  $("s-cpu").className = `big ${level(s.cpu.load_pct, 80, 95)}`;
+  $("s-cores").replaceChildren(...s.cpu.cores.map((c, i) => {
+    const p = c.online ? pct(c.cur_mhz, c.max_mhz) : 0;
+    return el("div", { className: "core", title: c.online ? `${c.cur_mhz} / ${c.max_mhz} MHz` : "offline" },
+      el("span", { textContent: `C${i}` }),
+      el("div", { className: "meter thin" }, el("div", { className: c.online ? level(p, 80, 95) : "off", style: `width:${p}%` })),
+      el("b", { textContent: c.online ? `${c.cur_mhz}` : "OFF" }));
+  }));
+  $("s-server").textContent = `${s.cpu.server_pct}%`;
+  $("s-mem").textContent = `${memP}%`;
+  $("s-mem").className = `big ${level(memP, 85, 95)}`;
+  meter("s-mem-bar", memP, level(memP, 85, 95));
+  $("s-mem-text").textContent = `${s.memory.used_mb} / ${s.memory.total_mb} MB`;
+  const swapP = pct(s.memory.swap_used_mb, s.memory.swap_total_mb);
+  meter("s-swap-bar", swapP, level(swapP, 60, 85));
+  $("s-swap-text").textContent = `${s.memory.swap_used_mb} / ${s.memory.swap_total_mb} MB`;
+  $("s-bat").textContent = b.pct < 0 ? "--" : `${b.pct}% · ${b.status.toUpperCase()}`;
+  meter("s-bat-bar", Math.max(0, b.pct), b.pct < 20 ? "crit" : b.pct < 40 ? "warn" : "ok");
+  const deg = (v) => (v == null ? "--" : `${v.toFixed(1)} °C`);
+  $("s-tcpu").textContent = deg(t);
+  $("s-tboard").textContent = deg(s.temperature.board_c);
+  $("s-tbat").textContent = deg(b.temp_c);
+  $("s-services").replaceChildren(...s.services.map((v) =>
+    el("li", { className: v.up ? "up" : "down" }, el("i"), el("span", { textContent: v.name.toUpperCase() }),
+       el("b", { textContent: v.up ? fmtUp(v.uptime_s) : "DOWN" }))));
+  $("s-procs").replaceChildren(...s.top.map((p) =>
+    el("tr", {}, el("td", { className: "muted", textContent: p.pid }), el("td", { textContent: p.name }),
+       el("td", { className: "num", textContent: `${p.cpu_pct}%` }), el("td", { className: "num", textContent: `${p.rss_mb} MB` }))));
+}
+
+let sysTimer = null;
+async function pollSystem() {
+  clearTimeout(sysTimer);
+  if ($("app").hidden) return;
+  if (document.visibilityState === "visible") {
+    try { renderSystem(await api("GET", "/api/system")); } catch { /* keep last values */ }
+  }
+  sysTimer = setTimeout(pollSystem, $("sitrep").open ? 2000 : 5000);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollSystem(); });
+const openSitrep = () => { $("sitrep").showModal(); pollSystem(); };
+$("sitrep-open").addEventListener("click", openSitrep);
+$("statusbar").addEventListener("click", openSitrep);
+$("sitrep-close").addEventListener("click", () => $("sitrep").close());
+$("sitrep").addEventListener("click", (e) => { if (e.target === $("sitrep")) $("sitrep").close(); });
 
 // ---------------------------------------------------------------- start
 async function start() {
   state.stores = await api("GET", "/api/stores");
   show("app");
+  pollSystem();
   if (!location.hash) go("local", "");
   else load();
 }

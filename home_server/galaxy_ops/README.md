@@ -16,7 +16,8 @@ Why it is built like this:
 - The phone cannot use ports 80/443 (no root), so Caddy on the PC takes 443 and forwards to the phone ports.
 - mkcert creates a local CA that this PC's browsers trust, so HTTPS shows no warning. The CA key stays in
   `~/.local/share/mkcert`: never copy or commit it.
-- Everything listens on 127.0.0.1 only, so only this PC can use these names.
+- Caddy listens on 127.0.0.1 and on the PC's wired LAN IP (192.168.15.13). `lan_share.sh` adds dnsmasq (DNS for
+  `galaxy.ops`) and firewalld rules limited to 192.168.15.0/24, so other devices on the Wi-Fi can use the site.
 
 ## Set up (or repeat on a new PC)
 ```
@@ -53,7 +54,12 @@ curl -I https://galaxy.ops
 - `502 Bad Gateway`: the phone is unreachable (Wi-Fi power saving, see `termux/README.md`) or nginx is down on the phone.
 - Certificate warning in a browser: that browser does not use the system or NSS store (for example a Flatpak browser).
   Run `mkcert -CAROOT` and import `rootCA.pem` in that browser.
-- Other devices (phone, TV): they don't know these names. Only a router with local DNS could provide them (the Vivo router does not).
+## Other devices on the Wi-Fi (`lan_share.sh`)
+The Vivo router has no local DNS, so each device needs two settings (the PC must be on):
+1. DNS: set the Wi-Fi network's DNS to `192.168.15.13` (Android: Wi-Fi > network > Advanced > IP settings: Static, DNS 1 = 192.168.15.13).
+   Or set it as the DNS server in the router's DHCP page, if it allows that.
+2. Certificate: install `rootCA.pem` (from `mkcert -CAROOT`, never `rootCA-key.pem`) as a CA certificate, or accept the warning.
+Undo: `./lan_share.sh --uninstall`.
 
 ## Undo
 ```

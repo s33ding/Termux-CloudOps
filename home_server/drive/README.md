@@ -23,6 +23,12 @@ What you can do on the page:
   An existing name becomes `name (1).ext`.
 - New folder, rename, delete, download. Notifications replace browser popups.
 - Disk bar (Downloads). Layout adapts to phones.
+- Tactical console look: black, night-vision green, monospace, square corners, Zulu (UTC) clock, `[DIR] [IMG] [VID]` tags.
+- **SITREP (phone telemetry):** live gauges in the status bar (CPU, MEM, TMP, BAT, every 5 s). Click the bar,
+  ◉ SITREP or press `S` for the panel (every 2 s): per-core clock, memory and swap, temperatures, battery,
+  services (sshd, nginx, postgres, seaweedfs, crond, drive) with uptime, and the top 6 processes.
+  Android 8 blocks `/proc/stat`, so "CPU" is the average clock of the cores (current / max). "SERVIDOR (TERMUX)"
+  is the exact CPU share of the Termux processes. See `sysinfo.py`.
 
 ## Install (inside Termux)
 ```
@@ -77,6 +83,7 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 | POST | `/api/rename?path=f&name=new` | same folder; 409 if the name exists |
 | DELETE | `/api/files?path=file` | local: file or empty folder; seaweed: file or folder with contents |
 | GET | `/api/stores` | available storages |
+| GET | `/api/system` | telemetry: CPU clock per core, server CPU %, memory, swap, temperatures, battery, services, top processes (cached 2 s) |
 
 All file endpoints take `store=local` (default) or `store=seaweed`. `download` accepts `inline=1` (preview) and `Range`.
 

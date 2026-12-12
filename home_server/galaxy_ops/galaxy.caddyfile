@@ -1,9 +1,10 @@
 # galaxy.ops: HTTPS names for the Termux home server on the phone (SM-A910F, default 192.168.15.30, override with PHONE_IP).
-# Only this PC can use them: /etc/hosts maps them to 127.0.0.1 and Caddy binds 127.0.0.1.
+# This PC uses them through /etc/hosts (127.0.0.1). Other devices on the LAN reach Caddy on LAN_IP (the PC's wired,
+# static address, default 192.168.15.13) and get the names from dnsmasq: see lan_share.sh.
 # Certificate from mkcert (local CA trusted by this PC's browsers).
 
 (galaxy_tls) {
-	bind 127.0.0.1
+	bind 127.0.0.1 {$LAN_IP:192.168.15.13}
 	tls /etc/caddy/certs/galaxy.ops.pem /etc/caddy/certs/galaxy.ops-key.pem
 	encode zstd gzip
 }
@@ -25,8 +26,8 @@ galaxy.ops, drive.galaxy.ops {
 	}
 }
 
-# http:// -> https://, only on this PC
+# http:// -> https://
 http://galaxy.ops, http://drive.galaxy.ops, http://hello.galaxy.ops {
-	bind 127.0.0.1
+	bind 127.0.0.1 {$LAN_IP:192.168.15.13}
 	redir https://{host}{uri} permanent
 }
