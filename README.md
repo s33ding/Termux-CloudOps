@@ -28,6 +28,7 @@ bash home_server/setup_nginx.sh
 ./android_tools/install_android_tools.sh
 ./ssh_con.sh            # SSH into Termux: Wi-Fi, then USB, starts sshd through adb if needed
 ./screen_wifi.sh        # phone screen over Wi-Fi (scrcpy), cable only once per phone boot
+./home_server/galaxy_ops/setup_galaxy_ops.sh   # https://galaxy.ops and https://drive.galaxy.ops on this PC
 ```
 
 ## Introduction

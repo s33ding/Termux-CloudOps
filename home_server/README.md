@@ -4,6 +4,7 @@
 |---|---|---|
 | Hello world page | 8080 | this folder (`setup_nginx.sh`) |
 | Drive: password-protected Downloads (Python API + static site + three.js) | 8090 | [`drive/`](drive/) |
+| HTTPS names on the PC: https://galaxy.ops, https://drive.galaxy.ops (Caddy + mkcert) | 443 on the PC | [`galaxy_ops/`](galaxy_ops/) |
 
 ## Hello world
 

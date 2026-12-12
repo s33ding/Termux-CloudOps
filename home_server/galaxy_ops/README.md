@@ -1,0 +1,63 @@
+# galaxy.ops: HTTPS names for the phone server (on the Fedora PC)
+
+| URL | Goes to (phone) |
+|---|---|
+| https://galaxy.ops | nginx hello world, `192.168.15.30:8080` |
+| https://drive.galaxy.ops | Drive (password-protected Downloads), `192.168.15.30:8090` |
+
+```
+browser ──https──► Caddy on 127.0.0.1:443 (this PC, mkcert certificate) ──http──► phone 192.168.15.30:8080 / :8090
+```
+
+Why it is built like this:
+- `.ops` is not a real TLD (checked against the IANA list), so the names cannot clash with a real website.
+  `/etc/hosts` maps them to `127.0.0.1`.
+- The phone cannot use ports 80/443 (no root), so Caddy on the PC takes 443 and forwards to the phone ports.
+- mkcert creates a local CA that this PC's browsers trust, so HTTPS shows no warning. The CA key stays in
+  `~/.local/share/mkcert`: never copy or commit it.
+- Everything listens on 127.0.0.1 only, so only this PC can use these names.
+
+## Set up (or repeat on a new PC)
+```
+./setup_galaxy_ops.sh                 # safe to re-run, needs sudo
+PHONE_IP=192.168.15.40 ...            # if the phone IP changes, edit galaxy.caddyfile or set PHONE_IP in the caddy service
+```
+Steps the script does:
+1. `dnf install caddy mkcert nss-tools`
+2. `mkcert -install`, then a certificate for `galaxy.ops` and `*.galaxy.ops` in `/etc/caddy/certs` (root:caddy, 640)
+3. Backs up `/etc/caddy/Caddyfile`, comments out Fedora's default `http://` site (it served a welcome page on port 80
+   to the whole network), and adds `auto_https disable_redirects` (otherwise Caddy opens port 80 on all interfaces)
+4. Installs `galaxy.caddyfile` as `/etc/caddy/Caddyfile.d/galaxy.caddyfile` and validates the config
+5. Adds `127.0.0.1 galaxy.ops drive.galaxy.ops` to `/etc/hosts` (backup `/etc/hosts.bak-<time>`)
+6. `systemctl enable` and `restart caddy`, then checks both URLs
+
+## Add a new name
+Add a block to `galaxy.caddyfile`, add the name to `/etc/hosts` and to `NAMES` in the script. `*.galaxy.ops` is already
+in the certificate. Then `sudo install -m 644 galaxy.caddyfile /etc/caddy/Caddyfile.d/ && sudo systemctl reload caddy`.
+Example for SeaweedFS S3 (on the phone it listens on localhost only, so it would also need an SSH tunnel or a change on the phone):
+```
+s3.galaxy.ops {
+	import galaxy_tls
+	reverse_proxy 127.0.0.1:8333     # with: ssh -N -L 8333:localhost:8333 termux
+}
+```
+
+## Check / troubleshoot
+```
+systemctl status caddy
+journalctl -u caddy -n 50
+ss -ltn | grep -E ':(80|443) '        # must show 127.0.0.1 only
+curl -I https://galaxy.ops
+```
+- `502 Bad Gateway`: the phone is unreachable (Wi-Fi power saving, see `termux/README.md`) or nginx is down on the phone.
+- Certificate warning in a browser: that browser does not use the system or NSS store (for example a Flatpak browser).
+  Run `mkcert -CAROOT` and import `rootCA.pem` in that browser.
+- Other devices (phone, TV): they don't know these names. Only a router with local DNS could provide them (the Vivo router does not).
+
+## Undo
+```
+./setup_galaxy_ops.sh --uninstall     # stops caddy, removes the site, certificate and /etc/hosts line
+sudo cp /etc/caddy/Caddyfile.bak-<time> /etc/caddy/Caddyfile   # optional: original Caddyfile
+mkcert -uninstall                     # optional: remove the local CA from the trust stores
+sudo dnf remove caddy                 # optional
+```
