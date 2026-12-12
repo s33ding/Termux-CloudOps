@@ -1,6 +1,11 @@
 # Home server (nginx on Termux)
 
-Hello world page served by nginx from the phone, on the home Wi-Fi.
+| Service | Port | Folder |
+|---|---|---|
+| Hello world page | 8080 | this folder (`setup_nginx.sh`) |
+| Drive: password-protected Downloads (Python API + static site + three.js) | 8090 | [`drive/`](drive/) |
+
+## Hello world
 
 ```
 bash setup_nginx.sh        # inside Termux
@@ -9,5 +14,5 @@ Open `http://<phone-ip>:8080` from any device on the same network (currently `ht
 
 - Port 8080, because Termux has no root and cannot bind ports below 1024.
 - `termux-wake-lock` keeps Android from killing it when the screen is off.
-- After a phone reboot nginx is not restarted. Run `nginx` again, or install Termux:Boot from F-Droid to automate it.
+- After a phone reboot, opening Termux once starts nginx and Drive again (`~/.bashrc`).
 - Stop: `nginx -s stop`. Reload after edits: `nginx -s reload`.

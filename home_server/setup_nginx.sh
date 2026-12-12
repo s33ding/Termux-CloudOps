@@ -7,5 +7,5 @@ mkdir -p "$PREFIX/share/nginx/html"
 cp "$here/index.html" "$PREFIX/share/nginx/html/index.html"
 if pgrep -f "nginx: master" >/dev/null; then nginx -s reload; else nginx; fi
 termux-wake-lock || true
-ip=$(ip -4 addr show wlan0 | awk '/inet /{print $2}' | cut -d/ -f1)
+ip=$( (ip -4 addr show wlan0 2>/dev/null || ifconfig wlan0 2>/dev/null) | awk '/inet /{print $2}' | cut -d/ -f1 | head -1)
 echo "nginx up: http://${ip:-<phone-ip>}:8080"

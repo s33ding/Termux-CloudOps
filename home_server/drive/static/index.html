@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drive · Termux</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+
+  <main id="login" class="card" hidden>
+    <h1>Drive</h1>
+    <p class="muted">Downloads do celular</p>
+    <form id="login-form">
+      <input id="password" type="password" placeholder="Senha" autocomplete="current-password" required autofocus>
+      <button type="submit">Entrar</button>
+    </form>
+    <p id="login-error" class="error" role="alert"></p>
+  </main>
+
+  <main id="app" class="card wide" hidden>
+    <header>
+      <nav id="crumbs" aria-label="Pasta atual"></nav>
+      <div class="actions">
+        <label class="button">Enviar<input id="file-input" type="file" multiple hidden></label>
+        <button id="mkdir" class="secondary">Nova pasta</button>
+        <button id="logout" class="secondary">Sair</button>
+      </div>
+    </header>
+    <div id="drop" class="drop">Arraste arquivos aqui para enviar</div>
+    <ul id="uploads"></ul>
+    <table>
+      <thead><tr><th>Nome</th><th class="num">Tamanho</th><th class="num">Modificado</th><th></th></tr></thead>
+      <tbody id="files"></tbody>
+    </table>
+    <p id="disk" class="muted"></p>
+  </main>
+
+  <script type="module" src="bg.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

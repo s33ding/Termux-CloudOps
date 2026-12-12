@@ -51,16 +51,24 @@ Use it only to bootstrap, then switch to SSH.
 Full `pkg upgrade` done, plus: `openssh git curl wget python nano jq termux-api android-tools nginx`.
 Reproduce on a fresh Termux with `termux/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
 
-Known pitfall: installing a package on an outdated Termux fails with
+Pitfalls:
+- Termux has no `openssl` CLI (use Python `hashlib`). `pkill -f <pattern>` inside `ssh termux '...'` kills
+  your own ssh shell when the pattern is in the command line. Use pid files or `pgrep -x`.
+- Known pitfall: installing a package on an outdated Termux fails with
 `CANNOT LINK EXECUTABLE ... cannot locate symbol "_ZNSt6__ndk1..."`. Fix it with
 `pkg upgrade -y -o Dpkg::Options::=--force-confnew`, then reinstall.
 The `cannot get content of python-tkinter` exception during install is harmless.
 
 ## Home server
 - nginx serves a hello world page at `http://192.168.15.30:8080`. Files are in `home_server/`.
+- Drive (`home_server/drive/`): `http://192.168.15.30:8090`. nginx serves the static site and proxies `/api/` to
+  `server.py` on 127.0.0.1:5000 (Python stdlib). It serves `/storage/emulated/0/Download`. Password hash in
+  `~/.config/drive/config.json`. Commands: `drive-start|stop|restart|passwd`. Deploy changes with:
+  `scp -r home_server/drive termux:~/drive-src && ssh termux 'bash ~/drive-src/setup_drive.sh'`.
+  Never print or commit the password. `drive-passwd` makes a new one if the user lost it.
 - Web root: `$PREFIX/share/nginx/html`. Config: `$PREFIX/etc/nginx/nginx.conf`.
 - Termux has no root, so only ports >= 1024 work.
-- After a reboot, opening the Termux app once starts sshd and nginx (via `~/.bashrc`).
+- After a reboot, opening the Termux app once starts sshd, nginx and Drive (via `~/.bashrc`).
   Use `pgrep -f "nginx: master"`, not `pgrep -x nginx` (nginx renames its process).
   To automate this, install Termux:Boot from F-Droid and add a script in `~/.termux/boot/` (ask the user first).
 

@@ -8,7 +8,7 @@ Not possible without root: Docker/Podman, k3s/kind, ports < 1024.
 Not packaged in Termux: tailscale, terraform, ansible (ansible installs with pip), node_exporter.
 
 ## Phase 1: Base and reliability (status: todo)
-- [ ] `pkg install tmux htop neovim rsync termux-services cronie`
+- [x] `pkg install tmux htop neovim rsync termux-services cronie` (done, plus the tools from Phase 5)
 - [ ] Run `sshd`, `nginx` and `crond` as termux-services (`sv-enable sshd nginx crond`), so they restart if they crash.
 - [ ] Install Termux:Boot (F-Droid). Add `~/.termux/boot/start.sh` with `termux-wake-lock; sv-enable ...`, so services start after a reboot.
 - [ ] Turn off battery optimization for Termux in Android settings.
@@ -19,6 +19,9 @@ Not packaged in Termux: tailscale, terraform, ansible (ansible installs with pip
 - [ ] `pip install ansible`. Write `ansible/inventory.ini` (phone: `ansible_port=8022`) and a playbook that rebuilds this whole setup from scratch.
 - [ ] Rewrite `android_tools/adb/termux_setup.sh` and `home_server/` as Ansible roles (idempotent).
 - [ ] Add a GitHub Actions workflow: shellcheck and ansible-lint on every push.
+
+## Done outside the phases
+- [x] Drive: password-protected Downloads (Python backend + static site + three.js) on port 8090. See `home_server/drive/`.
 
 ## Phase 3: Exposure and remote access (status: todo, needs a decision)
 - [ ] `pkg install cloudflared`, then use a Cloudflare Tunnel to publish nginx over HTTPS without router port forwarding. Needs a Cloudflare account and a domain.

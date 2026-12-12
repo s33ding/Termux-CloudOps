@@ -114,12 +114,13 @@ if [ -d /data/data/com.termux ]; then
     alias grep='grep --color=auto'
     alias dl='cd "$DL"'
     alias update='pkg upgrade -y -o Dpkg::Options::=--force-confnew'
-    alias myip="ip -4 addr show wlan0 | awk '/inet /{print \$2}'"
+    alias myip="(ip -4 addr show wlan0 2>/dev/null || ifconfig wlan0) | awk '/inet /{print \$2}'"
 
-    # Keep the home server alive: sshd (8022) and nginx (8080)
+    # Keep the home server alive: sshd (8022), nginx (8080, 8090) and the Drive backend
     termux-wake-lock 2>/dev/null
     pgrep -x sshd  >/dev/null || sshd
     pgrep -f "nginx: master" >/dev/null || { command -v nginx >/dev/null && nginx; }
+    command -v drive-start >/dev/null && drive-start >/dev/null 2>&1   # Drive backend (port 8090 via nginx)
 
     # ssh-agent with the phone's own key (~/.ssh/id_ed25519), one agent for all sessions
     if [ -f ~/.ssh/id_ed25519 ]; then
