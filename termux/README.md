@@ -45,6 +45,33 @@ Host termux-usb               # over USB, no Wi-Fi needed
 ```
 Reserve the phone IP in the router (DHCP reservation), so `termux` keeps working.
 
+## Dark theme (Proton style) and htop for the phone (`theme/`)
+```
+bash theme/install_theme.sh      # in Termux; safe to re-run, backs up what it replaces
+```
+- `colors.properties` -> `~/.termux/`: Proton Mail dark palette (background `#1C1B24`, violet `#6D4AFF`/`#8A6EFF`,
+  soft text `#E8E6F0`/`#A7A4B5`, Proton green/amber/red). htop and every program use these 16 colors.
+- `htoprc` -> `~/.config/htop/`: columns PID, MEM%, RES, state, time, command (fits ~50 columns in portrait),
+  sorted by memory, kernel/user threads hidden, refresh 2 s, touch enabled (tap a process or the bottom bar).
+  Header: memory, swap, tasks, clock. Android 8 blocks `/proc/stat`, `/proc/loadavg` and `/proc/uptime`, so CPU%,
+  CPU/load/uptime meters only show N/A and were removed; htop also does not find the Android battery.
+- `termux.properties`: a third extra-keys row with htop's keys `F2 F3 F4 F5 F6 F9 F10`
+  (setup, search, filter, tree, sort, kill, quit), and a bar cursor.
+
+## Python packages (`../requirements.txt`, `install_python_deps.sh`, `install_crewai.sh`)
+| Package | Where | Why |
+|---|---|---|
+| pandas, numpy, pillow | Termux, `pkg install python-pandas ...` | prebuilt for Android; `pip install pandas` would try to compile |
+| boto3, fastapi, uvicorn | Termux, `pip install -r requirements.txt` | fastapi's `pydantic-core` is compiled with Rust on the phone (a few minutes, once) |
+| crewai (+ tools, pandas, boto3) | Debian via proot-distro, venv `/opt/crewai`, `requirements-crewai.txt` | crewai needs Python < 3.14 and Linux (glibc) wheels (onnxruntime, tiktoken); Termux has Python 3.14 on Android |
+
+```
+bash install_python_deps.sh      # Termux packages
+bash install_crewai.sh           # Debian + crewai, then:
+crewai-shell                     # bash in Debian with the crewai venv, in the current folder
+crewai-run python my_crew.py     # one command; $HOME, /storage/emulated/0 and ~/.aws are shared
+```
+
 ## sshd always on: `ssh-on.sh` / `ssh-off.sh`
 Both live in the start folder (`/storage/emulated/0/Download`). `/sdcard` cannot run files directly, so call them
 with `bash` or with the aliases:

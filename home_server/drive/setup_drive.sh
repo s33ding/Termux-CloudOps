@@ -39,7 +39,8 @@ cat > "$PREFIX/bin/drive-start" <<EOF
 #!$PREFIX/bin/bash
 pid="\$(cat "$APP/server.pid" 2>/dev/null || true)"
 if [ -n "\$pid" ] && kill -0 "\$pid" 2>/dev/null; then echo "drive already running (pid \$pid)"; exit 0; fi
-nohup python "$APP/server.py" >> "$APP/server.log" 2>&1 &
+cd "$APP"   # start from the app folder: htop shows the short name "python server.py"
+nohup python server.py >> "$APP/server.log" 2>&1 < /dev/null &
 echo \$! > "$APP/server.pid"
 echo "drive started (pid \$!)"
 EOF

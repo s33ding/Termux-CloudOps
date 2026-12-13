@@ -1,0 +1,10 @@
+# Python packages for Termux itself (Python 3.14, Android aarch64).
+# Install:  bash termux/install_python_deps.sh   (does the pkg part + pip install -r requirements.txt)
+#
+# From the Termux repo (prebuilt, do NOT pip install these):
+#   pkg install python-pandas python-numpy python-pillow
+#
+# pip (pydantic-core, needed by fastapi, is compiled with Rust: pkg install rust)
+boto3>=1.44
+fastapi>=0.168
+uvicorn>=0.40

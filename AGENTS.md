@@ -55,6 +55,8 @@ Rules for `input text`: write each space as `%s`, wrap the string in single quot
 Use it only to bootstrap, then switch to SSH.
 
 ## Installed in Termux
+Python: see `requirements.txt` (Termux) and `requirements-crewai.txt` (crewai runs in proot Debian, Python < 3.14).
+`drive-start` must not use `cd ... && nohup ... &` (backgrounds a subshell: wrong pid, ssh hangs): `cd` on its own line.
 Full `pkg upgrade` done, plus: `openssh git curl wget python nano jq termux-api android-tools nginx`.
 Reproduce on a fresh Termux with `termux/termux_setup.sh` (set `PUBKEY=...` to authorize a key).
 

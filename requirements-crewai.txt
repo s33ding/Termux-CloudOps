@@ -1,0 +1,7 @@
+# crewai needs Python < 3.14 and Linux (glibc) wheels (onnxruntime, tiktoken, ...), so it runs inside a
+# Debian environment (proot-distro, no root) with Python 3.12, not in Termux's Python 3.14.
+# Install:  bash termux/install_crewai.sh      Use:  crewai-shell   (or: crewai-run python my_crew.py)
+crewai>=1.15
+crewai-tools
+boto3>=1.44
+pandas>=3.1
