@@ -10,10 +10,10 @@
 #   ./screen_wifi.sh --off      # back to USB-only adb (closes port 5555 on the phone)
 #   ./screen_wifi.sh -- --turn-screen-off   # anything after -- goes to scrcpy
 #
-# Env: PHONE_IP (default 192.168.15.30), ADB_PORT (default 5555)
+# Env: PHONE_IP (default 192.168.15.51), ADB_PORT (default 5555)
 set -euo pipefail
 
-PHONE_IP="${PHONE_IP:-192.168.15.30}"
+PHONE_IP="${PHONE_IP:-192.168.15.51}"
 ADB_PORT="${ADB_PORT:-5555}"
 TARGET="$PHONE_IP:$ADB_PORT"
 log() { echo "[screen_wifi] $*" >&2; }

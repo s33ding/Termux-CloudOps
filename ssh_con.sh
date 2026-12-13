@@ -12,14 +12,14 @@
 #   ./ssh_con.sh --wifi          # force Wi-Fi
 #
 # Settings (env vars):
-#   PHONE_IP    phone Wi-Fi IP        (default 192.168.15.30)
+#   PHONE_IP    phone Wi-Fi IP        (default 192.168.15.51)
 #   PHONE_USER  Termux user (whoami)  (default u0_a183)
 #   PHONE_PORT  sshd port             (default 8022)
 #   SSH_KEY     private key           (default ~/.ssh/id_ed25519)
 #   ADB_SERIAL  adb device serial, when several are connected
 set -euo pipefail
 
-PHONE_IP="${PHONE_IP:-192.168.15.30}"
+PHONE_IP="${PHONE_IP:-192.168.15.51}"
 PHONE_USER="${PHONE_USER:-u0_a183}"
 PHONE_PORT="${PHONE_PORT:-8022}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"

@@ -6,7 +6,7 @@ Read this first. It tells you how to get a shell inside Termux without asking th
 ## Environment
 - PC: Fedora Linux x86_64, KDE (Konsole, also `ptyxis`), Wayland. Installed: `adb`, `scrcpy`, `gh` (account `s33ding`, SSH).
 - Phone: Samsung Galaxy A9 2016, `SM-A910F`, serial `b2c95802`, Android 8.0.0, arm64-v8a.
-- Phone Wi-Fi IP on the home network: `192.168.15.30` (DHCP, may change: check with `ip -4 addr show wlan0`).
+- Phone Wi-Fi IP on the home network: `192.168.15.51` (DHCP, may change: check with `ip -4 addr show wlan0`).
 - Termux: F-Droid build 0.118.3 (`com.termux`), plus Termux:API (`com.termux.api`). User `u0_a183`.
 - Termux has storage permission (granted with `adb shell pm grant`).
 - The user often runs `scrcpy -w` and watches the phone screen live.
@@ -24,7 +24,7 @@ Screen without cable: `./screen_wifi.sh` (needs `adb tcpip 5555` from USB once p
 `./ssh_con.sh [cmd]` in the repo root tries Wi-Fi, then USB, and starts sshd by typing into Termux if needed.
 The PC `~/.ssh/config` also has two aliases:
 ```bash
-ssh termux        # Wi-Fi: 192.168.15.30:8022, user u0_a183
+ssh termux        # Wi-Fi: 192.168.15.51:8022, user u0_a183
 ssh termux-usb    # USB: runs `adb forward tcp:8022 tcp:8022` by itself (ProxyCommand + nc)
 ```
 
@@ -75,8 +75,8 @@ The `cannot get content of python-tkinter` exception during install is harmless.
 - PC: https://galaxy.ops and https://drive.galaxy.ops -> phone :8090 (Drive site), https://hello.galaxy.ops -> phone :8080. Caddy (systemd) on 127.0.0.1:80/443,
   mkcert certificate, `/etc/hosts` entry. Setup and undo: `home_server/galaxy_ops/setup_galaxy_ops.sh [--uninstall]`.
   Never commit or print the mkcert CA key (`mkcert -CAROOT`).
-- nginx serves a hello world page at `http://192.168.15.30:8080`. Files are in `home_server/`.
-- Drive (`home_server/drive/`): `http://192.168.15.30:8090`. nginx serves the static site and proxies `/api/` to
+- nginx serves a hello world page at `http://192.168.15.51:8080`. Files are in `home_server/`.
+- Drive (`home_server/drive/`): `http://192.168.15.51:8090`. nginx serves the static site and proxies `/api/` to
   `server.py` on 127.0.0.1:5000 (Python stdlib). It serves `/storage/emulated/0/Download`. Password hash in
   `~/.config/drive/config.json`. Commands: `drive-start|stop|restart|passwd`. Deploy changes with:
   `scp -r home_server/drive termux:~/drive-src && ssh termux 'bash ~/drive-src/setup_drive.sh'`.

@@ -1,7 +1,7 @@
 # TASKS: turn the phone into a DevOps home node
 
 Target: Samsung SM-A910F, Android 8.0, Termux (no root), 3.5 GB RAM, 19 GB free, arm64.
-Access from the PC: `ssh -p 8022 192.168.15.30` (see AGENTS.md).
+Access from the PC: `ssh -p 8022 192.168.15.51` (see AGENTS.md).
 
 Package availability was checked in Termux on 2026-12-12.
 Not possible without root: Docker/Podman, k3s/kind, ports < 1024.
@@ -13,7 +13,7 @@ Not packaged in Termux: tailscale, terraform, ansible (ansible installs with pip
 - [ ] Install Termux:Boot (F-Droid). Add `~/.termux/boot/start.sh` with `termux-wake-lock; sv-enable ...`, so services start after a reboot.
 - [ ] Turn off battery optimization for Termux in Android settings.
 - [ ] SSH hardening: key only (`PasswordAuthentication no` in `$PREFIX/etc/ssh/sshd_config`).
-- [ ] Ask the router for a fixed DHCP lease for 192.168.15.30.
+- [ ] Ask the router for a fixed DHCP lease for 192.168.15.51.
 
 ## Phase 2: Infrastructure as code and config management (status: todo)
 - [ ] `pip install ansible`. Write `ansible/inventory.ini` (phone: `ansible_port=8022`) and a playbook that rebuilds this whole setup from scratch.

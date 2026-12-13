@@ -1,4 +1,4 @@
-# galaxy.ops: HTTPS names for the Termux home server on the phone (SM-A910F, default 192.168.15.30, override with PHONE_IP).
+# galaxy.ops: HTTPS names for the Termux home server on the phone (SM-A910F, default 192.168.15.51, override with PHONE_IP).
 # This PC uses them through /etc/hosts (127.0.0.1). Other devices on the LAN reach Caddy on LAN_IP (the PC's wired,
 # static address, default 192.168.15.13) and get the names from dnsmasq: see lan_share.sh.
 # Certificate from mkcert (local CA trusted by this PC's browsers).
@@ -12,13 +12,13 @@
 # Hello world (nginx on the phone)
 hello.galaxy.ops {
 	import galaxy_tls
-	reverse_proxy {$PHONE_IP:192.168.15.30}:8080
+	reverse_proxy {$PHONE_IP:192.168.15.51}:8080
 }
 
 # Main site = Drive: password-protected Downloads (nginx + Python + three.js on the phone)
 galaxy.ops, drive.galaxy.ops, https://{$LAN_IP:192.168.15.13} {
 	import galaxy_tls
-	reverse_proxy {$PHONE_IP:192.168.15.30}:8090 {
+	reverse_proxy {$PHONE_IP:192.168.15.51}:8090 {
 		flush_interval -1
 		transport http {
 			response_header_timeout 1h

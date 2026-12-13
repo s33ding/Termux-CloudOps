@@ -210,7 +210,7 @@ Settings (environment variables):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PHONE_IP` | `192.168.15.30` | phone Wi-Fi IP |
+| `PHONE_IP` | `192.168.15.51` | phone Wi-Fi IP |
 | `PHONE_USER` | `u0_a183` | Termux user (`whoami` in Termux) |
 | `PHONE_PORT` | `8022` | sshd port |
 | `SSH_KEY` | `~/.ssh/id_ed25519` | private key on the PC |

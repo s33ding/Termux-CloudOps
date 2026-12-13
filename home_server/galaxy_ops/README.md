@@ -2,12 +2,12 @@
 
 | URL | Goes to (phone) |
 |---|---|
-| https://galaxy.ops | **main site**: Drive (login, file manager, three.js background), `192.168.15.30:8090` |
+| https://galaxy.ops | **main site**: Drive (login, file manager, three.js background), `192.168.15.51:8090` |
 | https://drive.galaxy.ops | same Drive site (alias) |
-| https://hello.galaxy.ops | nginx hello world, `192.168.15.30:8080` |
+| https://hello.galaxy.ops | nginx hello world, `192.168.15.51:8080` |
 
 ```
-browser ──https──► Caddy on 127.0.0.1:443 (this PC, mkcert certificate) ──http──► phone 192.168.15.30:8080 / :8090
+browser ──https──► Caddy on 127.0.0.1:443 (this PC, mkcert certificate) ──http──► phone 192.168.15.51:8080 / :8090
 ```
 
 Why it is built like this:
