@@ -86,16 +86,11 @@ The `cannot get content of python-tkinter` exception during install is harmless.
   Use `pgrep -f "nginx: master"`, not `pgrep -x nginx` (nginx renames its process).
   To automate this, install Termux:Boot from F-Droid and add a script in `~/.termux/boot/` (ask the user first).
 
-## Telegram sync
-- `home_server/tg_sync/`: service `tg-sync` mirrors the media of the Telegram group "MY SPACE" into
-  `Downloads/MY SPACE`. Config `~/.config/tg-sync/config.json`, session `~/.config/tg-sync/session.session`
-  (FULL account access: never read, print, copy or commit it). The login is interactive and done by the user.
-
 ## AWS
 - IAM user `termux` (account s33ding, no console). Inline policy `termux-device` = `aws/iam_policies/termux_user.json`:
   full access (`s3:*`) to bucket `s33ding-termux` only, list bucket names, invoke Lambda `ec2-control`. Other buckets are denied.
 - SSM SecureStrings (us-east-1, key alias/aws/ssm), readable by `termux` through `termux-tel-*` only:
-  `termux-tel-api-hass` (Telegram api_hash), `termux-tel-bot-token`, `termux-tel-bot-user`, `termux-tel-chat-id`.
+  `termux-tel-api-hass` (Telegram api_hash, unused since the sync was removed), `termux-tel-bot-token`, `termux-tel-bot-user`, `termux-tel-chat-id`.
   Read: `aws ssm get-parameter --name <name> --with-decryption --query Parameter.Value --output text`.
   Never print the values. Secrets do not belong in Downloads: if the user drops one there, move it to SSM and delete the file.
 - Its access key is in Termux `~/.aws/credentials` (`[default]`, region us-east-1, mode 600). Never print or commit it.
