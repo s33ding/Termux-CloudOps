@@ -13,9 +13,21 @@ python -c "import segno" 2>/dev/null || pip install --no-cache-dir segno   # QR 
 
 echo "== Copying app to $APP"
 mkdir -p "$APP"
-cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sqlite_auth.py" "$here/sysinfo.py" "$here/thumbs.py" "$here/dbview.py" "$here/shares.py" "$APP/"
+cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sqlite_auth.py" "$here/sysinfo.py" "$here/thumbs.py" "$here/dbview.py" "$here/shares.py" "$here/notify.py" "$here/backoff.py" "$APP/"
 rm -rf "$APP/static.new" && cp -r "$here/static" "$APP/static.new"
 
+THREE_VERSION="${THREE_VERSION:-0.187.0}"
+echo "== Downloading three.js $THREE_VERSION for the login background (checksum from the npm registry)"
+mkdir -p "$APP/static.new/vendor"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+meta="$(curl -fsSL "https://registry.npmjs.org/three/$THREE_VERSION")"
+tarball="$(python -c 'import json,sys;print(json.loads(sys.argv[1])["dist"]["tarball"])' "$meta")"
+integrity="$(python -c 'import json,sys;print(json.loads(sys.argv[1])["dist"]["integrity"])' "$meta")"
+curl -fsSL -o "$tmp/three.tgz" "$tarball"
+actual="sha512-$(python -c 'import hashlib,base64,sys;print(base64.b64encode(hashlib.sha512(open(sys.argv[1],"rb").read()).digest()).decode())' "$tmp/three.tgz")"
+[ "$actual" = "$integrity" ] || { echo "three.js checksum mismatch" >&2; exit 1; }
+tar -xzf "$tmp/three.tgz" -C "$tmp" package/build/three.module.js package/build/three.core.js package/LICENSE
+cp "$tmp"/package/build/three.module.js "$tmp"/package/build/three.core.js "$tmp/package/LICENSE" "$APP/static.new/vendor/"
 rm -rf "$APP/static" && mv "$APP/static.new" "$APP/static"
 
 if [ ! -f "$CONF" ]; then

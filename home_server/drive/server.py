@@ -19,6 +19,7 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   POST   /api/db/query?path=f.db            {"sql": "SELECT ..."}  max 500 rows, 3 s
   POST   /api/share?path=f&hours=24         temporary public link + QR code (SVG) for one file
   GET    /api/s/<token>                     PUBLIC: download a shared file until the link expires
+  GET    /api/media?kind=video|audio        every video / audio file under the storage root (Cinema and Music pages)
   GET    /api/files?path=dir                list a folder
   GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
   PUT    /api/upload?path=dir&name=f        raw request body = file content
@@ -60,7 +61,6 @@ CHUNK = 1024 * 1024
 config = json.loads(CONFIG_PATH.read_text())
 sessions: dict[str, float] = {}
 lock = threading.Lock()
-failed: dict[str, list[float]] = {}  # ip -> timestamps of failed logins
 
 for ext, mime in ((".md", "text/markdown"), (".log", "text/plain"), (".yaml", "text/yaml"),
                   (".yml", "text/yaml"), (".webp", "image/webp"), (".mkv", "video/x-matroska")):
@@ -494,6 +494,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("GET", "/api/db/rows"): self.db_rows,
                 ("POST", "/api/db/query"): self.db_query,
                 ("POST", "/api/share"): self.share,
+                ("GET", "/api/media"): self.media,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
@@ -529,25 +530,34 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- endpoints ----------
     def login(self):
-        ip, now = self.client_ip(), time.time()
-        with lock:
-            recent = [t for t in failed.get(ip, []) if now - t < 300]
-            failed[ip] = recent
+        import backoff  # exponential lockout per IP, stored in SQLite
+        ip = self.client_ip()
         length = int(self.headers.get("Content-Length", 0))
         if length > 4096:
             return self.error(HTTPStatus.BAD_REQUEST, "body too large")
         raw = self.rfile.read(length) if length else b""
-        if len(recent) >= 5:
-            return self.error(HTTPStatus.TOO_MANY_REQUESTS, "too many attempts, wait 5 minutes")
+        wait = backoff.retry_after(ip)
+        if wait:
+            return self.send_json(HTTPStatus.TOO_MANY_REQUESTS, {"error": "locked", "retry_after": wait},
+                                  {"Retry-After": str(wait)})
         data = json.loads(raw or b"{}")
         if not check_password(str(data.get("password", ""))):
-            with lock:
-                failed[ip].append(now)
+            lock_s = backoff.failure(ip)
+            if config.get("notify", True):   # Telegram alert (background, rate-limited, never the password)
+                import notify
+                ua = self.headers.get("User-Agent", "")
+                notify.failed_login(ip, ua)
+                if lock_s:
+                    notify.locked_out(ip, ua, lock_s)
             time.sleep(1)
-            return self.error(HTTPStatus.UNAUTHORIZED, "wrong password")
+            if lock_s:
+                return self.send_json(HTTPStatus.TOO_MANY_REQUESTS, {"error": "locked", "retry_after": lock_s},
+                                      {"Retry-After": str(lock_s)})
+            return self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "wrong password", "remaining": backoff.remaining_free(ip)})
+        backoff.success(ip)
         token = secrets.token_urlsafe(32)
         with lock:
-            sessions[token] = now + SESSION_TTL
+            sessions[token] = time.time() + SESSION_TTL
         cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
         self.send_json(HTTPStatus.OK, {"ok": True}, {"Set-Cookie": cookie})
 
@@ -642,6 +652,35 @@ class Handler(BaseHTTPRequestHandler):
     def system(self):
         import sysinfo  # next to this file
         self.send_json(HTTPStatus.OK, sysinfo.snapshot())
+
+    MEDIA_EXT = {
+        "video": {".mp4", ".webm", ".mkv", ".mov", ".m4v", ".3gp"},
+        "audio": {".mp3", ".ogg", ".wav", ".m4a", ".flac", ".opus", ".aac"},
+    }
+
+    def media(self):
+        """Recursive list of videos or songs, for the Cinema and Music pages (hidden folders skipped)."""
+        q = self.query()
+        exts = self.MEDIA_EXT.get(q.get("kind", ""))
+        store = self.store()
+        if exts is None or not isinstance(store, LocalStore):
+            raise FileNotFoundError
+        items = []
+        for dirpath, dirs, files in os.walk(store.root):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for name in files:
+                if name.startswith(".") or os.path.splitext(name)[1].lower() not in exts:
+                    continue
+                try:
+                    st = os.stat(os.path.join(dirpath, name))
+                except OSError:
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, name), store.root)
+                items.append({"path": rel, "name": name, "size": st.st_size, "mtime": int(st.st_mtime)})
+                if len(items) >= 5000:
+                    break
+        items.sort(key=lambda i: i["mtime"], reverse=True)
+        self.send_json(HTTPStatus.OK, {"items": items})
 
     def list_files(self):
         q = self.query()

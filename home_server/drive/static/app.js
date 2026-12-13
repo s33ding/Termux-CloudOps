@@ -157,23 +157,52 @@ $("toggle-password").addEventListener("click", () => {
   p.focus();
 });
 
+let lockTimer = null;
+function showLock(seconds) {
+  clearInterval(lockTimer);
+  const until = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, "0");
+    $("login-lock").hidden = left === 0;
+    $("login-lock").innerHTML = `Muitas tentativas. Tente de novo em <b>${mm}:${ss}</b>. O próximo erro bloqueia 3× mais.`;
+    $("login-btn").disabled = left > 0;
+    $("password").disabled = left > 0;
+    if (!left) { clearInterval(lockTimer); $("password").focus(); }
+  };
+  tick();
+  lockTimer = setInterval(tick, 1000);
+}
+
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("login-error").textContent = "";
   $("login-btn").disabled = true;
   $("login-btn").textContent = "Entrando…";
   try {
-    await api("POST", "/api/login", { password: $("password").value });
+    const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ password: $("password").value }), credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 429) {
+      $("password").value = "";
+      showLock(data.retry_after || 30);
+      throw new Error("");
+    }
+    if (!res.ok) {
+      const left = data.remaining;
+      throw new Error(left > 0 && left <= 3 ? `Senha incorreta. Mais ${left} tentativa${left > 1 ? "s" : ""} antes do bloqueio.` : "Senha incorreta");
+    }
     $("password").value = "";
     await start();
   } catch (err) {
     $("login-error").textContent = err.message;
+    if (!err.message) return;
     $("login").classList.remove("shake");
     void $("login").offsetWidth;
     $("login").classList.add("shake");
   } finally {
-    $("login-btn").disabled = false;
     $("login-btn").textContent = "Entrar";
+    if ($("login-lock").hidden) $("login-btn").disabled = false;
   }
 });
 
@@ -183,6 +212,7 @@ $("logout").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- navigation (URL hash)
+const isHome = () => !location.hash || location.hash === "#" || location.hash === "#/";
 function readHash() {
   const [, store = "local", ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
   return { store: state.stores.some((s) => s.id === store) ? store : "local", path: rest.filter(Boolean).join("/") };
@@ -198,7 +228,7 @@ function renderStores() {
   $("stores").hidden = state.stores.length < 2;   // no tabs when only Downloads is available
   $("stores").replaceChildren(...state.stores.map((s) =>
     el("button", {
-      className: `tab${s.id === state.store ? " active" : ""}`,
+      className: `tab${!isHome() && s.id === state.store ? " active" : ""}`,
       textContent: s.label,
       onclick: () => go(s.id, ""),
     })));
@@ -230,7 +260,20 @@ function setState(kindOf, text, retry) {
 }
 
 // ---------------------------------------------------------------- listing
+const inMedia = () => /^#\/(cinema|music)/.test(location.hash);
 async function load() {
+  const home = isHome();
+  $("home").hidden = !home;
+  document.body.classList.toggle("home-mode", home);
+  document.querySelectorAll("#sections .tab").forEach((t) => { if (t.dataset.sec === "home") t.classList.toggle("active", home); });
+  if (home) {
+    $("files-view").hidden = true;
+    document.body.classList.remove("elegant");
+    renderStores();
+    return renderHome();
+  }
+  if (inMedia()) return;   // Cinema / Music pages are drawn by media.js
+  $("files-view").hidden = false;
   const prev = `${state.store}/${state.path}`;
   ({ store: state.store, path: state.path } = readHash());
   if (`${state.store}/${state.path}` !== prev && state.selecting) { state.selecting = false; state.selected.clear(); document.body.classList.remove("selecting"); $("selbar").hidden = true; $("select-toggle").textContent = "Selecionar"; }
@@ -528,6 +571,7 @@ function upload(file) {
 
 async function uploadAll(files) {
   if (!files.length) return;
+  if (isHome()) { state.store = "local"; state.path = ""; }
   let ok = 0;
   for (const f of files) ok += (await upload(f)) ? 1 : 0;
   toast(`${ok} de ${files.length} arquivo(s) enviados`, ok === files.length ? "ok" : "error");
@@ -645,6 +689,59 @@ $("preview-body").addEventListener("touchend", (e) => {   // swipe left/right = 
   touchX = null;
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
 }, { passive: true });
+
+// ---------------------------------------------------------------- home screen: big icons in the centre
+const ICON = {   // simple line icons (24x24, stroke = currentColor), constant markup
+  folder: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>',
+  photos: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 9"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+  music: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
+  db: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+  upload: '<path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V15"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  logout: '<path d="M14 4h3.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>',
+};
+const svgIcon = (name) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = ICON[name];
+  return s;
+};
+
+async function renderHome() {
+  const h = new Date().getHours();
+  $("home-greet").textContent = h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  let root = null;
+  try { root = await api("GET", `/api/files?${q({ store: "local", path: "" })}`); } catch { /* basic icons only */ }
+  const has = (n) => root?.items.some((i) => i.dir && i.name === n);
+  const dbs = root ? root.items.filter((i) => !i.dir && kind(i) === "db") : [];
+  const apps = [
+    { icon: "folder", label: "Arquivos", hue: "orange", href: "#/local/" },
+    has("MY SPACE") && { icon: "photos", label: "Fotos", hue: "sky", href: "#/local/MY%20SPACE" },
+    { icon: "film", label: "Cinema", hue: "red", href: "#/cinema" },
+    { icon: "music", label: "Música", hue: "pink", href: "#/music" },
+    ...state.stores.filter((s) => s.id !== "local").map((s) => ({ icon: s.view === "gallery" ? "lock" : "folder", label: s.label, hue: "violet", href: `#/${s.id}/` })),
+    dbs.length && { icon: "db", label: dbs.length === 1 ? "Banco" : "Bancos", hue: "green",
+                    go: () => (dbs.length === 1 ? (state.store = "local", state.path = "", openDb(dbs[0])) : go("local", "")) },
+    { icon: "upload", label: "Enviar", hue: "amber", go: () => $("file-input").click() },
+    { icon: "pulse", label: "Sistema", hue: "sage", go: () => openSitrep() },
+    { icon: "logout", label: "Sair", hue: "slate", go: () => $("logout").click() },
+  ].filter(Boolean);
+  $("home-grid").replaceChildren(...apps.map((a) => {
+    const kids = [el("span", { className: `app-icon hue-${a.hue}` }, svgIcon(a.icon)), el("span", { className: "app-label", textContent: a.label })];
+    return a.href ? el("a", { className: "app", href: a.href }, ...kids) : el("button", { className: "app", onclick: a.go }, ...kids);
+  }));
+  try {
+    const s = await api("GET", "/api/system");
+    const mem = Math.round((s.memory.used_mb / s.memory.total_mb) * 100);
+    const charging = /charg/i.test(s.battery.status) && !/dis/i.test(s.battery.status);
+    const parts = [s.battery.pct >= 0 ? `Bateria ${s.battery.pct}%${charging ? " ⚡" : ""}` : "", `memória ${mem}%`,
+                   root?.disk ? `${fmtSize(root.disk.free)} livres` : ""];
+    $("home-status").textContent = parts.filter(Boolean).join(" · ");
+  } catch { $("home-status").textContent = "Seu servidor de casa."; }
+}
 
 // ---------------------------------------------------------------- share by QR code
 let shareTarget = null;
@@ -777,7 +874,7 @@ $("db-close").onclick = () => $("dbview").close();
 
 // ---------------------------------------------------------------- keyboard
 addEventListener("keydown", (e) => {
-  if ($("app").hidden) return;
+  if ($("app").hidden || inMedia()) return;
   const typing = e.target.closest("input, textarea");
   if ($("preview").open) {
     if (e.key === "ArrowLeft") step(-1);
@@ -883,9 +980,10 @@ $("sitrep").addEventListener("click", (e) => { if (e.target === $("sitrep")) $("
 async function start() {
   state.stores = await api("GET", "/api/stores");
   show("app");
+  document.dispatchEvent(new Event("drive:ready"));
   pollSystem();
-  if (!location.hash) go("local", "");
-  else load();
+  await load();   // no hash = home screen with big icons
+  dispatchEvent(new Event("drive:ready"));
 }
 
 start().catch(() => show("login"));

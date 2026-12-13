@@ -15,6 +15,14 @@ browser ──► nginx :8090 ──► static/        (site + three.js in stati
 ```
 
 What you can do on the page:
+- **Home screen** after login: big app icons in the centre (Arquivos, Fotos, Cinema, Música, Prn, Banco, Enviar,
+  Sistema, Sair), a greeting and the phone status. The logo and "Início" go back to it.
+- **Login:** three.js radar in the theme colours on desktop (sage rings, orange sweep, embers; `bg.js`, three.js
+  downloaded by `setup_drive.sh` with the npm checksum); phones get the static radar image.
+- **Wrong passwords:** exponential backoff per IP in SQLite (`backoff.py`): 5 tries, then locked 30 s, then every
+  error locks 3x longer (90 s, 270 s, ... max 6 h), with a countdown on the login. Telegram alerts for wrong passwords
+  and lockouts (`notify.py`, bot token and chat id from SSM, max one message per IP per minute, never the password).
+- **Cinema and Música** (`media.js`, `/api/media`): video and music libraries from all folders.
 - Browse folders. The location is in the URL (`#/local/Books`), so back, forward, reload and bookmarks work.
 - Search the current folder (`/`), sort by name, size or date (click the header, remembered), go up with ⬆ or Backspace.
 - Preview without downloading: images, video and audio (with seeking), PDF (new tab), text and code (first 512 KB).
@@ -23,6 +31,12 @@ What you can do on the page:
   An existing name becomes `name (1).ext`.
 - New folder, rename, delete, download. Notifications replace browser popups.
 - Disk bar (Downloads).
+- **Cinema** (`#/cinema`): every video under Downloads (all subfolders), as a hero banner plus poster rows: continue
+  watching (position kept in the browser), recently added, and one row per folder. Click plays fullscreen with
+  autoplay of the next video in the row. The search box filters.
+- **Música** (`#/music`): every song grouped by folder (album-style cards), play one, a folder, all, or shuffle.
+  The player bar stays while you switch sections (play/pause, prev/next, seek, shuffle, repeat, space bar, lock-screen
+  controls through the Media Session API). Formats: mp3, m4a, flac, ogg, opus, wav, aac.
 - **Easy delete:** 🗑 in the viewer (or `Delete`, then it jumps to the next photo); **Selecionar** (or a long press on
   the phone) to pick many files in the list or gallery and delete them with one confirmation.
 - **Share by QR code:** ⤴ on a file (list or viewer) makes a temporary link (1 h, 24 h or 7 days) and its QR code.

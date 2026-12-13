@@ -8,3 +8,4 @@ response.json
 *credentials*.json
 .DS_Store
 *.session
+home_server/drive/static/vendor/

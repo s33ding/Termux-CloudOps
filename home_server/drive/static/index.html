@@ -7,9 +7,11 @@
   <title>Drive · galaxy.ops</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=202612122308">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  <link rel="stylesheet" href="style.css?v=202612122333">
 </head>
 <body>
+  <canvas id="bg" aria-hidden="true"></canvas>
   <!-- ===================== login ===================== -->
   <main id="login" class="card login" hidden>
     <img class="avatar" src="assets/mascot.webp" alt="" width="88" height="88">
@@ -24,12 +26,19 @@
       <button type="submit" id="login-btn">Entrar</button>
     </form>
     <p id="login-error" class="error" role="alert"></p>
+    <p id="login-lock" class="lock" hidden></p>
   </main>
 
   <!-- ===================== app ===================== -->
   <div id="app" hidden>
     <header class="topbar">
-      <div class="brand"><img src="assets/mascot.webp" alt="" width="30" height="30"><span>Galaxy.ops</span></div>
+      <a class="brand" href="#/" title="Início"><img src="assets/mascot.webp" alt="" width="30" height="30"><span>Galaxy.ops</span></a>
+      <nav id="sections" class="tabs sections" aria-label="Seção">
+        <a class="tab" data-sec="home" href="#/">Início</a>
+        <a class="tab" data-sec="files" href="#/local/">Arquivos</a>
+        <a class="tab" data-sec="cinema" href="#/cinema">🎬<span class="lbl"> Cinema</span></a>
+        <a class="tab" data-sec="music" href="#/music">♫<span class="lbl"> Música</span></a>
+      </nav>
       <nav id="stores" class="tabs" aria-label="Armazenamento"></nav>
       <div class="search">
         <input id="search" type="search" placeholder="Buscar" aria-label="Buscar nesta pasta">
@@ -42,7 +51,18 @@
       </div>
     </header>
 
-    <main class="content">
+    <main id="home" class="home" hidden>
+      <section class="home-hello">
+        <img src="assets/mascot.webp" alt="" width="64" height="64">
+        <div>
+          <h1 id="home-greet">Olá</h1>
+          <p id="home-status" class="muted">Carregando status do celular…</p>
+        </div>
+      </section>
+      <nav id="home-grid" class="home-grid" aria-label="Aplicativos"></nav>
+    </main>
+
+    <main id="files-view" class="content">
       <div class="pathbar">
         <button id="up" class="icon-btn" title="Pasta acima (Backspace)" aria-label="Pasta acima">⬆</button>
         <nav id="crumbs" aria-label="Pasta atual"></nav>
@@ -80,6 +100,8 @@
         <div id="state" class="state" hidden></div>
       </div>
     </main>
+
+    <section id="media" class="media" hidden></section>
 
     <label class="fab button" title="Enviar arquivos" aria-label="Enviar arquivos">▲<input id="file-input-fab" type="file" multiple hidden></label>
 
@@ -221,8 +243,35 @@
     </div>
   </dialog>
 
+  <!-- cinema player -->
+  <dialog id="theater" class="theater">
+    <video id="theater-video" controls playsinline preload="metadata"></video>
+    <div class="theater-bar">
+      <button id="theater-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+      <span id="theater-title"></span>
+      <button id="theater-next" class="icon-btn" title="Próximo" aria-label="Próximo">⏭</button>
+    </div>
+  </dialog>
+
+  <!-- music player bar (stays while you browse) -->
+  <div id="player" class="player" hidden>
+    <audio id="audio" preload="metadata"></audio>
+    <div class="player-info"><b id="player-title">—</b><span id="player-sub" class="muted"></span></div>
+    <div class="player-ctl">
+      <button id="p-shuffle" class="icon-btn" title="Aleatório" aria-label="Aleatório">🔀</button>
+      <button id="p-prev" class="icon-btn" title="Anterior" aria-label="Anterior">⏮</button>
+      <button id="p-play" class="icon-btn big" title="Tocar / pausar (espaço)" aria-label="Tocar">▶</button>
+      <button id="p-next" class="icon-btn" title="Próxima" aria-label="Próxima">⏭</button>
+      <button id="p-repeat" class="icon-btn" title="Repetir" aria-label="Repetir">🔁</button>
+    </div>
+    <div class="player-seek"><span id="p-cur">0:00</span><input id="p-seek" type="range" min="0" max="1000" value="0" aria-label="Posição"><span id="p-dur">0:00</span></div>
+    <button id="p-close" class="icon-btn" title="Fechar player" aria-label="Fechar player">✕</button>
+  </div>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=202612122308"></script>
+  <script type="module" src="bg.js"></script>
+  <script type="module" src="app.js?v=202612122333"></script>
+  <script type="module" src="media.js?v=202612122333"></script>
 </body>
 </html>
