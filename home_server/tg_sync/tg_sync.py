@@ -6,7 +6,7 @@
   python tg_sync.py status    show the group, the folder and how many files were synced
 
 Config:  ~/.config/tg-sync/config.json   (mode 600)
-  {"api_id": 123, "api_hash": "...", "group": "MY SPACE",
+  {"api_id": 123, "api_hash": "...", "group": "MY SPACE", "group_id": 1765847612,   # id wins over the name
    "dest": "/storage/emulated/0/Download/MY SPACE",
    "types": ["photo", "video"],          # also possible: "document", "voice", "audio", "gif"
    "history": true,                      # false = only new media from now on
@@ -112,7 +112,9 @@ async def download(client, msg, state: dict):
             part.rename(final)
             ts = msg.date.timestamp()
             os.utime(final, (ts, ts))
-            log.info("saved %s (%s, %.1f MB)", final.name, kind, final.stat().st_size / 1024 ** 2)
+            size = final.stat().st_size
+            log.info("saved %s (%s, %s)", final.name, kind,
+                     f"{size / 1024 ** 2:.1f} MB" if size >= 1024 ** 2 else f"{size / 1024:.0f} KB")
         finally:
             part.unlink(missing_ok=True)
     if msg.id > state["last_id"]:
@@ -121,6 +123,11 @@ async def download(client, msg, state: dict):
 
 
 async def find_group(client):
+    if cfg.get("group_id"):   # pinned: immune to renames and to other chats with the same name
+        async for d in client.iter_dialogs():
+            if d.entity.id == cfg["group_id"]:
+                return d.entity
+        raise SystemExit(f'chat id {cfg["group_id"]} not found in your chats')
     wanted = cfg["group"].casefold()
     matches = []
     async for d in client.iter_dialogs():
