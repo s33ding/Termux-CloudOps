@@ -17,11 +17,13 @@
 #   PHONE_PORT  sshd port             (default 8022)
 #   SSH_KEY     private key           (default ~/.ssh/id_ed25519)
 #   ADB_SERIAL  adb device serial, when several are connected
+#   PHONE_MAC   phone Wi-Fi MAC, used to find it when its IP changes (default 98:39:8e:4c:68:b5)
 set -euo pipefail
 
 PHONE_IP="${PHONE_IP:-192.168.15.51}"
 PHONE_USER="${PHONE_USER:-u0_a183}"
 PHONE_PORT="${PHONE_PORT:-8022}"
+PHONE_MAC="${PHONE_MAC:-98:39:8e:4c:68:b5}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
 ADB=(adb)
 [ -n "${ADB_SERIAL:-}" ] && ADB+=(-s "$ADB_SERIAL")
@@ -51,10 +53,24 @@ wake_wifi_via_adb() {
   "${ADB[@]}" shell ping -c 2 -W 2 "$pc_ip" >/dev/null 2>&1 || true
 }
 
+# DHCP may give the phone a new IP: find it on the local network by its MAC (ping sweep + neighbour table).
+find_ip_by_mac() {
+  local net ip
+  net="$(ip -4 route get "$PHONE_IP" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | cut -d. -f1-3)"
+  [ -n "$net" ] || return 1
+  log "phone not at $PHONE_IP: looking for MAC $PHONE_MAC on $net.0/24"
+  for i in $(seq 1 254); do ping -c1 -W1 "$net.$i" >/dev/null 2>&1 & done; wait
+  ip="$(ip neigh | awk -v m="$PHONE_MAC" 'tolower($5)==tolower(m) && $1 ~ /^[0-9.]+$/ {print $1; exit}')"
+  [ -n "$ip" ] && [ "$ip" != "$PHONE_IP" ] || return 1
+  log "found the phone at $ip (update PHONE_IP / ~/.ssh/config, or reserve the IP in the router)"
+  PHONE_IP="$ip"
+}
+
 # Prints the host to use (PHONE_IP or 127.0.0.1), or fails.
 find_host() {
   if [ "$mode" != usb ]; then
-    if port_open "$PHONE_IP" || { wake_wifi_via_adb && port_open "$PHONE_IP"; }; then
+    if port_open "$PHONE_IP" || { wake_wifi_via_adb && port_open "$PHONE_IP"; } \
+       || { find_ip_by_mac && port_open "$PHONE_IP"; }; then
       echo "$PHONE_IP"; return 0
     fi
   fi

@@ -225,4 +225,5 @@ Settings (environment variables):
 | `Connection closed by 127.0.0.1 port 8022` | adb forward is up but sshd is not running (phone rebooted) | open Termux (the bashrc starts sshd), or let `ssh_con.sh` type `sshd` |
 | `nginx: [emerg] still could not bind()` | nginx already running. `pgrep -x nginx` misses it because nginx renames its process | check with `pgrep -f "nginx: master"` |
 | `CANNOT LINK EXECUTABLE ... _ZNSt6__ndk1` | outdated Termux packages | `pkg upgrade -y -o Dpkg::Options::=--force-confnew` |
-| Phone IP changed | DHCP | `myip` in Termux, then `PHONE_IP=<ip> ./ssh_con.sh`. Reserve the IP in the router (MAC in `adb shell ip addr show wlan0`) |
+| Phone IP changed | DHCP (it happened: .30 -> .51) | `ssh_con.sh` finds the phone by MAC (`PHONE_MAC`) and connects anyway. Fix for good: reserve the IP in the router, or set a static IP on the phone (Wi-Fi > network > Advanced > IP: Static, 192.168.15.51 / gateway 192.168.15.1 / prefix 24 / DNS 192.168.15.1) |
+| (old) Phone IP changed | DHCP | `myip` in Termux, then `PHONE_IP=<ip> ./ssh_con.sh`. Reserve the IP in the router (MAC in `adb shell ip addr show wlan0`) |
