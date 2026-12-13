@@ -473,3 +473,19 @@ body.selecting tr .name { cursor: pointer; }
   .selbar #sel-all { display: none; }
   .tile .check { width: 1.4rem; height: 1.4rem; left: .35rem; top: .35rem; }
 }
+
+/* ---------- share by QR code ---------- */
+.share { width: min(400px, 94vw); text-align: center; }
+.share h2 { font-size: 1.05rem; }
+.share .muted { font-size: .88rem; margin: .2rem 0 1rem; }
+.share .small { font-size: .78rem; margin: .5rem 0 0; }
+.share-qr { display: grid; place-items: center; min-height: 236px; }
+.qr-box { background: #fff; padding: 10px; border-radius: var(--r); line-height: 0; box-shadow: 0 0 0 4px var(--accent-soft); }
+.qr-box svg { width: 216px; height: 216px; }
+.share-hours { display: inline-flex; margin: 1rem 0 .8rem; }
+#share-url { font-family: var(--mono); font-size: .8rem; text-align: center; color: var(--text-2); }
+.share .dialog-actions { justify-content: center; flex-wrap: wrap; }
+@media (max-width: 700px), (pointer: coarse) and (max-width: 900px) {
+  .modal#share { height: auto; max-height: none; margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: calc(1.4rem + env(safe-area-inset-bottom)); }
+  .qr-box svg { width: 240px; height: 240px; }
+}

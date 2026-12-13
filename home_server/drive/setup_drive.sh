@@ -9,10 +9,11 @@ CONF="$HOME/.config/drive/config.json"
 NGINX_DIR="$PREFIX/etc/nginx"
 
 pkg install -y python nginx curl python-pillow ffmpeg >/dev/null   # pillow + ffmpeg: gallery thumbnails
+python -c "import segno" 2>/dev/null || pip install --no-cache-dir segno   # QR codes for share links
 
 echo "== Copying app to $APP"
 mkdir -p "$APP"
-cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sqlite_auth.py" "$here/sysinfo.py" "$here/thumbs.py" "$here/dbview.py" "$APP/"
+cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sqlite_auth.py" "$here/sysinfo.py" "$here/thumbs.py" "$here/dbview.py" "$here/shares.py" "$APP/"
 rm -rf "$APP/static.new" && cp -r "$here/static" "$APP/static.new"
 
 rm -rf "$APP/static" && mv "$APP/static.new" "$APP/static"

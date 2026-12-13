@@ -25,6 +25,10 @@ What you can do on the page:
 - Disk bar (Downloads).
 - **Easy delete:** 🗑 in the viewer (or `Delete`, then it jumps to the next photo); **Selecionar** (or a long press on
   the phone) to pick many files in the list or gallery and delete them with one confirmation.
+- **Share by QR code:** ⤴ on a file (list or viewer) makes a temporary link (1 h, 24 h or 7 days) and its QR code.
+  Another phone on the same Wi-Fi scans it and downloads that one file without the password. Links point to the
+  phone's LAN address (`http://<phone-ip>:8090/api/s/<token>`, or `public_host` in config.json), use a random
+  128-bit token, and are stored in SQLite (`drive.db`, table `shares`). QR SVG made by `segno` (`shares.py`).
 - **SQLite viewer:** click a `.db`/`.sqlite` file: tables and views with row counts, data grid (100 rows per page,
   sort by column), structure (columns + CREATE), and a SQL tab (Ctrl+Enter). Read-only: `mode=ro`, `query_only`,
   an authorizer that denies writes, 500-row and 3-second limits (`dbview.py`).
@@ -106,6 +110,8 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 | GET | `/api/db/tables?path=f.db` | SQLite (read-only): tables, columns, row counts |
 | GET | `/api/db/rows?path=f.db&table=t&offset=0&limit=100&order=c&desc=1` | rows, paged |
 | POST | `/api/db/query?path=f.db` | `{"sql": "SELECT ..."}`, max 500 rows / 3 s |
+| POST | `/api/share?path=f&hours=24` | temporary public link + QR (SVG) for one file |
+| GET | `/api/s/<token>` | **public**: the shared file, until the link expires |
 | GET | `/api/system` | telemetry: CPU clock per core, server CPU %, memory, swap, temperatures, battery, services, top processes (cached 2 s) |
 
 All file endpoints take `store=local` (default) or `store=seaweed`. `download` accepts `inline=1` (preview) and `Range`.

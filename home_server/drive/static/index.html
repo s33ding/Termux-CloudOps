@@ -7,7 +7,7 @@
   <title>Drive · galaxy.ops</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=202612122308">
 </head>
 <body>
   <!-- ===================== login ===================== -->
@@ -119,6 +119,7 @@
       <div class="preview-actions">
         <button id="preview-prev" class="icon-btn" title="Anterior (←)" aria-label="Anterior">‹</button>
         <button id="preview-next" class="icon-btn" title="Próximo (→)" aria-label="Próximo">›</button>
+        <button id="preview-share" class="icon-btn" title="Compartilhar por QR code" aria-label="Compartilhar por QR code">⤴</button>
         <button id="preview-delete" class="icon-btn danger" title="Apagar (Delete)" aria-label="Apagar">🗑</button>
         <a id="preview-download" class="button small" title="Baixar">▼ Baixar</a>
         <button id="preview-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
@@ -201,8 +202,27 @@
     </div>
   </dialog>
 
+  <!-- share by QR code -->
+  <dialog id="share" class="modal share">
+    <h2 id="share-title">Compartilhar</h2>
+    <p class="muted">Aponte a câmera de outro celular na mesma rede Wi-Fi. Não precisa de senha.</p>
+    <div id="share-qr" class="share-qr"></div>
+    <div class="share-hours tabs" id="share-hours">
+      <button class="tab" data-h="1">1 hora</button>
+      <button class="tab active" data-h="24">24 horas</button>
+      <button class="tab" data-h="168">7 dias</button>
+    </div>
+    <input id="share-url" readonly aria-label="Link">
+    <p id="share-exp" class="muted small"></p>
+    <div class="dialog-actions">
+      <button id="share-native" class="secondary" hidden>Compartilhar…</button>
+      <button id="share-copy" class="secondary">Copiar link</button>
+      <button id="share-close">Pronto</button>
+    </div>
+  </dialog>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=202612122308"></script>
 </body>
 </html>

@@ -327,6 +327,7 @@ function row(item) {
   const btn = (icon, title, fn, cls = "") =>
     el("button", { className: `icon-btn ${cls}`, textContent: icon, title, "aria-label": title, onclick: (e) => { e.stopPropagation(); fn(); } });
   const actions = el("div", { className: "row-actions" },
+    item.dir ? null : btn("⤴", "Compartilhar por QR code", () => shareItem(item)),
     item.dir ? null : el("a", { className: "icon-btn", textContent: "▼", title: "Baixar", href: fileUrl(full), download: item.name }),
     btn("✎", "Renomear", () => rename(item)),
     btn("✕", "Apagar", () => remove(item), "danger"));
@@ -645,6 +646,37 @@ $("preview-body").addEventListener("touchend", (e) => {   // swipe left/right = 
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
 }, { passive: true });
 
+// ---------------------------------------------------------------- share by QR code
+let shareTarget = null;
+async function shareItem(item, hours = 24) {
+  shareTarget = item;
+  $("share-title").textContent = `Compartilhar “${item.name}”`;
+  document.querySelectorAll("#share-hours .tab").forEach((b) => b.classList.toggle("active", Number(b.dataset.h) === hours));
+  $("share-qr").replaceChildren(el("div", { className: "muted", textContent: "Gerando QR code…" }));
+  if (!$("share").open) $("share").showModal();
+  try {
+    const r = await api("POST", `/api/share?${q({ store: state.store, path: join(state.path, item.name), hours })}`);
+    const box = el("div", { className: "qr-box" });
+    if (r.qr) box.innerHTML = r.qr;                       // SVG made by the server (segno), no user text inside
+    else box.append(el("div", { className: "muted", textContent: "QR indisponível no servidor. Use o link." }));
+    $("share-qr").replaceChildren(box);
+    $("share-url").value = r.url;
+    $("share-exp").textContent = `Vale até ${new Date(r.expires * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. Funciona só com o link.`;
+    $("share-native").hidden = !navigator.share;
+  } catch (err) {
+    $("share-qr").replaceChildren(el("div", { className: "error", textContent: err.message }));
+  }
+}
+document.querySelectorAll("#share-hours .tab").forEach((b) => b.addEventListener("click", () => shareTarget && shareItem(shareTarget, Number(b.dataset.h))));
+$("share-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("share-url").value); toast("Link copiado", "ok"); }
+  catch { $("share-url").select(); document.execCommand("copy"); toast("Link copiado", "ok"); }
+};
+$("share-native").onclick = () => navigator.share({ title: shareTarget?.name, url: $("share-url").value }).catch(() => {});
+$("share-close").onclick = () => $("share").close();
+$("share-url").addEventListener("focus", (e) => e.target.select());
+$("preview-share").onclick = () => { const it = previewList[previewIndex]; if (it) shareItem(it); };
+
 // ---------------------------------------------------------------- SQLite viewer (read-only)
 const db = { path: "", tables: [], table: "", offset: 0, limit: 100, order: "", desc: false, total: 0 };
 const dbq = (extra = {}) => q({ store: state.store, path: db.path, ...extra });
@@ -753,7 +785,7 @@ addEventListener("keydown", (e) => {
     if (e.key === "Delete") { e.preventDefault(); deleteCurrent(); }
     return;
   }
-  if ($("dialog").open || $("sitrep").open || $("dbview").open || typing) {
+  if ($("dialog").open || $("sitrep").open || $("dbview").open || $("share").open || typing) {
     if (e.key === "Escape" && e.target === $("search")) { $("search").value = ""; state.filter = ""; render(); $("search").blur(); }
     return;
   }

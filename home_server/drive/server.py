@@ -17,6 +17,8 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   GET    /api/db/tables?path=f.db           SQLite browser (read-only): tables, columns, row counts
   GET    /api/db/rows?path=f.db&table=t&offset=0&limit=100&order=col&desc=1
   POST   /api/db/query?path=f.db            {"sql": "SELECT ..."}  max 500 rows, 3 s
+  POST   /api/share?path=f&hours=24         temporary public link + QR code (SVG) for one file
+  GET    /api/s/<token>                     PUBLIC: download a shared file until the link expires
   GET    /api/files?path=dir                list a folder
   GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
   PUT    /api/upload?path=dir&name=f        raw request body = file content
@@ -478,6 +480,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route == "/api/login" and method == "POST":
                 return self.login()
+            if route.startswith("/api/s/") and method == "GET":   # public share links: no login
+                return self.shared(route[len("/api/s/"):])
             if not self.authed():
                 self.drain()
                 return self.error(HTTPStatus.UNAUTHORIZED, "login required")
@@ -489,6 +493,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("GET", "/api/db/tables"): self.db_tables,
                 ("GET", "/api/db/rows"): self.db_rows,
                 ("POST", "/api/db/query"): self.db_query,
+                ("POST", "/api/share"): self.share,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
@@ -556,6 +561,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def stores(self):
         self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label, "view": s.view} for s in STORES.values()])
+
+    def share(self):
+        import shares
+        q = self.query()
+        store = self.store()
+        if not isinstance(store, LocalStore):
+            raise FileNotFoundError
+        f = store.resolve(q["path"])
+        if not f.is_file():
+            raise FileNotFoundError
+        s = shares.create(store.id, q["path"], q.get("hours", 24))
+        port = config.get("public_port", 8090)
+        url = f"http://{config.get('public_host') or shares.lan_ip()}:{port}/api/s/{s['token']}"
+        self.send_json(HTTPStatus.OK, {"url": url, "expires": s["expires"], "name": f.name, "qr": shares.qr_svg(url)})
+
+    def shared(self, token: str):
+        import shares
+        s = shares.lookup(token.split("?")[0])
+        store = STORES.get(s["store"]) if s else None
+        if not s or not isinstance(store, LocalStore):
+            return self.error(HTTPStatus.NOT_FOUND, "link expired or invalid")
+        store.download(self, s["path"], self.query().get("inline") == "1")
 
     def db_file(self):
         store = self.store()
