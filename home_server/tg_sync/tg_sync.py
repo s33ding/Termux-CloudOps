@@ -90,7 +90,23 @@ def target_name(msg) -> str:
 
 
 def already_have(msg_id: int) -> bool:
-    return any(DEST.glob(f"*_{msg_id}.*")) or any(DEST.glob(f"*_{msg_id}_*"))
+    # only finished files count: hidden ".name.part" leftovers must not hide a missing download
+    return any(not p.name.startswith(".") for p in (*DEST.glob(f"*_{msg_id}.*"), *DEST.glob(f"*_{msg_id}_*")))
+
+
+def clean_partials(state: dict):
+    """Remove .part files left by an interrupted run and rewind, so those messages are downloaded again."""
+    ids = []
+    for p in DEST.glob(".*.part"):
+        try:
+            ids.append(int(p.name[1:].split("_")[2].split(".")[0]))
+        except (IndexError, ValueError):
+            pass
+        p.unlink(missing_ok=True)
+    if ids:
+        state["last_id"] = min(state["last_id"], min(ids) - 1)
+        save_state(state)
+        log.info("removed %d unfinished download(s), will fetch message(s) %s again", len(ids), sorted(ids))
 
 
 async def wait_for_space():
@@ -148,6 +164,7 @@ async def run():
         raise SystemExit("not logged in: run `python tg_sync.py login` once")
     group = await find_group(client)
     state = load_state()
+    clean_partials(state)
     log.info('syncing "%s" -> %s (types: %s)', cfg["group"], DEST, ", ".join(sorted(TYPES)))
 
     queue: asyncio.Queue = asyncio.Queue()
