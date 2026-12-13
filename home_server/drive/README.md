@@ -23,6 +23,12 @@ What you can do on the page:
   An existing name becomes `name (1).ext`.
 - New folder, rename, delete, download. Notifications replace browser popups.
 - Disk bar (Downloads).
+- **Gallery** (▦ / ☰ button or `G`): square thumbnails grouped by month, newest first, folders as chips on top.
+  Turns on by itself in folders that are mostly photos/videos (manual choice remembered per folder).
+  Thumbnails: 320 px JPEG made on the phone by `thumbs.py` (Pillow for images, ffmpeg frame for videos, ▶ badge),
+  cached in `~/.cache/drive-thumbs`, at most 2 generated at a time, cached by the browser for a week.
+- **Viewer:** counter `12 / 361`, date and size, tap a photo to zoom to full size, preloads the next/previous
+  photo, video poster from the thumbnail, swipe and ← → between items.
 - **Phones:** no 3D animation (three.js is not even downloaded on touch screens or below 700 px), no scanline
   overlay, icon-only top bar, floating ▲ upload button, 56 px rows with size and date under the name, full-screen
   preview with swipe left/right, full-screen SITREP, status bar with CPU/MEM/BAT, safe areas for notches,
@@ -87,6 +93,7 @@ Open `http://<phone-ip>:8090`, log in, and drag files onto the page to upload.
 | POST | `/api/rename?path=f&name=new` | same folder; 409 if the name exists |
 | DELETE | `/api/files?path=file` | local: file or empty folder; seaweed: file or folder with contents |
 | GET | `/api/stores` | available storages |
+| GET | `/api/thumb?path=f` | 320 px square JPEG thumbnail of an image or video (local store), ETag + 7-day cache |
 | GET | `/api/system` | telemetry: CPU clock per core, server CPU %, memory, swap, temperatures, battery, services, top processes (cached 2 s) |
 
 All file endpoints take `store=local` (default) or `store=seaweed`. `download` accepts `inline=1` (preview) and `Range`.

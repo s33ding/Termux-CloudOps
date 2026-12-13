@@ -50,6 +50,7 @@
         <button id="up" class="icon-btn" title="Pasta acima (Backspace)" aria-label="Pasta acima">⬆</button>
         <nav id="crumbs" aria-label="Pasta atual"></nav>
         <span id="count" class="muted"></span>
+        <button id="view-toggle" class="icon-btn" title="Galeria / lista (G)" aria-label="Alternar galeria e lista">▦</button>
       </div>
 
       <div id="disk" class="disk" hidden>
@@ -71,6 +72,7 @@
           </thead>
           <tbody id="files"></tbody>
         </table>
+        <div id="gallery" class="gallery" hidden></div>
         <div id="state" class="state" hidden></div>
       </div>
     </main>
@@ -109,7 +111,7 @@
   <!-- preview -->
   <dialog id="preview" class="modal preview">
     <header>
-      <span id="preview-name"></span>
+      <div class="preview-title"><span id="preview-name"></span><span id="preview-meta" class="muted"></span></div>
       <div class="preview-actions">
         <button id="preview-prev" class="icon-btn" title="Anterior (←)" aria-label="Anterior">‹</button>
         <button id="preview-next" class="icon-btn" title="Próximo (→)" aria-label="Próximo">›</button>

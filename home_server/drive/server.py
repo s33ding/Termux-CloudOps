@@ -13,6 +13,7 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   POST   /api/logout
   GET    /api/stores                        available storages
   GET    /api/system                        phone telemetry: CPU, memory, temperature, battery, services
+  GET    /api/thumb?path=f                  320 px square JPEG thumbnail of an image or video (local store)
   GET    /api/files?path=dir                list a folder
   GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
   PUT    /api/upload?path=dir&name=f        raw request body = file content
@@ -474,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("POST", "/api/logout"): self.logout,
                 ("GET", "/api/stores"): self.stores,
                 ("GET", "/api/system"): self.system,
+                ("GET", "/api/thumb"): self.thumb,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
@@ -541,6 +543,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def stores(self):
         self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label} for s in STORES.values()])
+
+    def thumb(self):
+        import thumbs  # next to this file
+        store = self.store()
+        if not isinstance(store, LocalStore):
+            raise FileNotFoundError
+        f = store.resolve(self.query()["path"])
+        if not f.is_file() or not thumbs.supported(f):
+            raise FileNotFoundError
+        try:
+            t = thumbs.thumbnail(f)
+        except Exception as e:  # corrupt or half-written file: the page shows the icon instead
+            sys.stderr.write(f"thumb {f.name}: {e}\n")
+            raise FileNotFoundError
+        etag = f'"{t.stem}"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
+        data = t.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=604800")
+        self.send_header("ETag", etag)
+        self.end_headers()
+        self.wfile.write(data)
 
     def system(self):
         import sysinfo  # next to this file

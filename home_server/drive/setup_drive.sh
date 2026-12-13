@@ -9,11 +9,11 @@ APP="$HOME/.local/share/drive"
 CONF="$HOME/.config/drive/config.json"
 NGINX_DIR="$PREFIX/etc/nginx"
 
-pkg install -y python nginx curl >/dev/null
+pkg install -y python nginx curl python-pillow ffmpeg >/dev/null   # pillow + ffmpeg: gallery thumbnails
 
 echo "== Copying app to $APP"
 mkdir -p "$APP"
-cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sysinfo.py" "$APP/"
+cp "$here/server.py" "$here/set_password.py" "$here/pg_auth.py" "$here/sysinfo.py" "$here/thumbs.py" "$APP/"
 rm -rf "$APP/static.new" && cp -r "$here/static" "$APP/static.new"
 
 echo "== Downloading three.js $THREE_VERSION (checksum from the npm registry)"

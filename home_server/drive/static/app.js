@@ -14,6 +14,8 @@ const state = {
   stores: [],
   sort: JSON.parse(localStorage.getItem("drive.sort") || '{"key":"name","dir":1}'),
   filter: "",
+  view: "list",        // "grid" (gallery) or "list"
+  shown: [],           // items in the order they are displayed (used by the viewer)
 };
 
 // ---------------------------------------------------------------- formatting
@@ -56,6 +58,20 @@ const ICONS = { dir: "DIR", bucket: "S3", image: "IMG", video: "VID", audio: "AU
 const iconFor = (item) =>
   item.dir && state.store === "seaweed" && (state.path === "buckets" || item.name === "buckets") ? ICONS.bucket : ICONS[kind(item)];
 const previewable = (item) => ["image", "video", "audio", "pdf", "text"].includes(kind(item));
+const isMedia = (item) => ["image", "video"].includes(kind(item));
+const thumbUrl = (item) =>
+  `/api/thumb?${q({ store: state.store, path: join(state.path, item.name), v: item.mtime })}`;
+const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+// Gallery by default in folders that are mostly photos/videos; a manual choice is remembered per folder
+const viewKey = () => `drive.view:${state.store}:${state.path}`;
+function pickView() {
+  const saved = localStorage.getItem(viewKey());
+  if (saved) return saved;
+  const files = state.items.filter((i) => !i.dir);
+  const media = files.filter(isMedia).length;
+  return media >= 4 && media / Math.max(files.length, 1) >= 0.6 ? "grid" : "list";
+}
 const fileUrl = (path, inline = false) =>
   `/api/download?${q({ store: state.store, path, ...(inline ? { inline: 1 } : {}) })}`;
 
@@ -212,6 +228,7 @@ async function load() {
   try {
     const data = await api("GET", `/api/files?${q({ store: state.store, path: state.path })}`);
     state.items = data.items;
+    state.view = pickView();
     renderDisk(data.disk);
     setState(null);
     render();
@@ -261,7 +278,16 @@ function render() {
     ? `${items.length}${state.filter ? ` de ${state.items.length}` : ""} itens${files.length ? ` · ${fmtSize(total)}` : ""}`
     : "";
 
-  $("files").replaceChildren(...items.map(row));
+  const grid = state.view === "grid";
+  $("table").hidden = grid;
+  $("gallery").hidden = !grid;
+  $("view-toggle").textContent = grid ? "☰" : "▦";
+  $("view-toggle").title = grid ? "Ver como lista (G)" : "Ver como galeria (G)";
+  if (grid) renderGallery(items);
+  else {
+    state.shown = items;
+    $("files").replaceChildren(...items.map(row));
+  }
   if (!$("state").hidden && $("state").classList.contains("error")) return;
   if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ▲ Enviar.");
   else if (!items.length) setState("empty", `Nada com “${state.filter}” nesta pasta.`);
@@ -294,6 +320,55 @@ function row(item) {
     el("td", { className: "num muted col-date", textContent: fmtDate(item.mtime), title: item.mtime ? new Date(item.mtime * 1000).toLocaleString("pt-BR") : "" }),
     el("td", { className: "col-actions" }, actions));
 }
+
+// ---------------------------------------------------------------- gallery
+function renderGallery(items) {
+  const dirs = items.filter((i) => i.dir);
+  const files = items.filter((i) => !i.dir).sort((a, b) => b.mtime - a.mtime);   // newest first
+  state.shown = files;
+  const out = [];
+  if (dirs.length) {
+    out.push(el("div", { className: "folder-chips" }, ...dirs.map((d) =>
+      el("button", { className: "chip", onclick: () => go(state.store, join(state.path, d.name)) },
+         el("span", { className: "icon tag-dir", textContent: iconFor(d) }), el("span", { textContent: d.name })))));
+  }
+  let month = null, grid = null;
+  for (const item of files) {
+    const d = new Date(item.mtime * 1000);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    if (key !== month) {
+      month = key;
+      const count = files.filter((f) => { const x = new Date(f.mtime * 1000); return `${x.getFullYear()}-${x.getMonth()}` === key; }).length;
+      out.push(el("h3", { className: "month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, el("span", { className: "muted", textContent: ` · ${count}` })));
+      grid = el("div", { className: "tiles" });
+      out.push(grid);
+    }
+    grid.append(tile(item));
+  }
+  $("gallery").replaceChildren(...out);
+}
+
+function tile(item) {
+  const k = kind(item);
+  const t = el("button", { className: `tile tile-${k}`, title: `${item.name} · ${fmtSize(item.size)}` });
+  t.onclick = () => (previewable(item) ? preview(item) : (location.href = fileUrl(join(state.path, item.name))));
+  if (isMedia(item) && state.store === "local") {
+    const img = el("img", { src: thumbUrl(item), alt: item.name, loading: "lazy", decoding: "async" });
+    img.onerror = () => img.replaceWith(el("span", { className: "tile-tag", textContent: iconFor(item) }));
+    t.append(img);
+  } else {
+    t.append(el("span", { className: "tile-tag", textContent: iconFor(item) }),
+             el("span", { className: "tile-name", textContent: item.name }));
+  }
+  if (k === "video") t.append(el("span", { className: "play", textContent: "▶" }));
+  return t;
+}
+
+$("view-toggle").addEventListener("click", () => {
+  state.view = state.view === "grid" ? "list" : "grid";
+  localStorage.setItem(viewKey(), state.view);
+  render();
+});
 
 document.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
   const key = th.dataset.sort;
@@ -413,7 +488,7 @@ addEventListener("paste", (e) => {   // paste a screenshot / copied file to uplo
 let previewList = [], previewIndex = 0;
 
 function preview(item) {
-  previewList = visibleItems().filter(previewable);
+  previewList = state.shown.filter(previewable);
   previewIndex = Math.max(0, previewList.findIndex((i) => i.name === item.name));
   renderPreview();
   if (!$("preview").open) $("preview").showModal();
@@ -425,6 +500,10 @@ async function renderPreview() {
   const full = join(state.path, item.name);
   const body = $("preview-body");
   $("preview-name").textContent = item.name;
+  $("preview-meta").textContent = ` ${previewIndex + 1} / ${previewList.length} · ${fmtDate(item.mtime)} · ${fmtSize(item.size)}`;
+  for (const n of [previewList[previewIndex + 1], previewList[previewIndex - 1]]) {   // preload neighbours
+    if (n && kind(n) === "image") new Image().src = fileUrl(join(state.path, n.name), true);
+  }
   $("preview-download").href = fileUrl(full);
   $("preview-download").download = item.name;
   $("preview-prev").disabled = previewIndex === 0;
@@ -433,8 +512,13 @@ async function renderPreview() {
 
   const src = fileUrl(full, true);
   const k = kind(item);
-  if (k === "image") body.replaceChildren(el("img", { src, alt: item.name }));
-  else if (k === "video") body.replaceChildren(el("video", { src, controls: true, autoplay: true, playsInline: true }));
+  if (k === "image") {   // tap/click to zoom to full size, again to fit
+    const img = el("img", { src, alt: item.name });
+    img.onclick = () => img.classList.toggle("zoomed");
+    body.replaceChildren(img);
+  }
+  else if (k === "video") body.replaceChildren(el("video", { src, controls: true, autoplay: true, playsInline: true, preload: "metadata",
+                                                            poster: state.store === "local" ? thumbUrl(item) : "" }));
   else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "[ AUD ]" }),
                                                   el("audio", { src, controls: true, autoplay: true })));
   else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "[ PDF ]" }),
@@ -490,6 +574,7 @@ addEventListener("keydown", (e) => {
   if ($("sitrep").open) return;
   if (e.key === "/") { e.preventDefault(); $("search").focus(); }
   if (e.key === "s" || e.key === "S") { e.preventDefault(); openSitrep(); }
+  if (e.key === "g" || e.key === "G") { e.preventDefault(); $("view-toggle").click(); }
   if (e.key === "Backspace" && state.path) { e.preventDefault(); $("up").click(); }
 });
 
