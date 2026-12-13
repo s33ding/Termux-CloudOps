@@ -7,3 +7,4 @@ __pycache__/
 response.json
 *credentials*.json
 .DS_Store
+*.session
