@@ -2,7 +2,9 @@
 // upload with progress, download, rename, delete. Location lives in the URL hash: #/<store>/<path>
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
-  const n = Object.assign(document.createElement(tag), props);
+  const { dataset, ...rest } = props;            // dataset is read-only: copy its keys instead
+  const n = Object.assign(document.createElement(tag), rest);
+  if (dataset) Object.assign(n.dataset, dataset);
   n.append(...children.filter((c) => c != null));
   return n;
 };
@@ -16,6 +18,8 @@ const state = {
   filter: "",
   view: "list",        // "grid" (gallery) or "list"
   shown: [],           // items in the order they are displayed (used by the viewer)
+  selecting: false,    // selection mode (delete several at once)
+  selected: new Set(), // names selected in the current folder
 };
 
 // ---------------------------------------------------------------- formatting
@@ -25,12 +29,14 @@ const fmtSize = (n) => {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
 };
-const fmtDate = (s) => {   // military style: 12DEZ26 1435
+const fmtDate = (s) => {   // "Hoje, 14:35" · "Ontem, 09:10" · "12 de dez." · "12 de dez. de 2025"
   if (!s) return "";
-  const d = new Date(s * 1000);
-  const mon = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][d.getMonth()];
-  const p = (n) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}${mon}${String(d.getFullYear()).slice(2)} ${p(d.getHours())}${p(d.getMinutes())}`;
+  const d = new Date(s * 1000), now = new Date();
+  const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return `Hoje, ${time}`;
+  if (days === 1) return `Ontem, ${time}`;
+  return d.toLocaleDateString("pt-BR", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 };
 const join = (a, b) => (a ? `${a}/${b}` : b);
 const q = (params) => new URLSearchParams(params).toString();
@@ -47,6 +53,7 @@ const TYPES = {
   apk: ["apk", "xapk"],
   sheet: ["xls", "xlsx", "ods"],
   doc: ["doc", "docx", "odt", "rtf", "epub"],
+  db: ["db", "sqlite", "sqlite3", "db3"],
 };
 const kind = (item) => {
   if (item.dir) return "dir";
@@ -54,7 +61,7 @@ const kind = (item) => {
   return Object.keys(TYPES).find((k) => TYPES[k].includes(e)) || "file";
 };
 const ICONS = { dir: "DIR", bucket: "S3", image: "IMG", video: "VID", audio: "AUD", pdf: "PDF", text: "TXT",
-                archive: "ZIP", apk: "APK", sheet: "XLS", doc: "DOC", file: "BIN" };
+                archive: "ZIP", apk: "APK", sheet: "XLS", doc: "DOC", db: "SQL", file: "BIN" };
 const iconFor = (item) =>
   item.dir && state.store === "seaweed" && (state.path === "buckets" || item.name === "buckets") ? ICONS.bucket : ICONS[kind(item)];
 const previewable = (item) => ["image", "video", "audio", "pdf", "text"].includes(kind(item));
@@ -65,9 +72,11 @@ const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Jul
 
 // Gallery by default in folders that are mostly photos/videos; a manual choice is remembered per folder
 const viewKey = () => `drive.view:${state.store}:${state.path}`;
+const storeInfo = () => state.stores.find((s) => s.id === state.store) || {};
 function pickView() {
   const saved = localStorage.getItem(viewKey());
   if (saved) return saved;
+  if (storeInfo().view === "gallery") return "grid";   // gallery tabs always open as a gallery
   const files = state.items.filter((i) => !i.dir);
   const media = files.filter(isMedia).length;
   return media >= 4 && media / Math.max(files.length, 1) >= 0.6 ? "grid" : "list";
@@ -89,7 +98,7 @@ async function api(method, url, body) {
   return data;
 }
 const translate = (msg) => ({
-  "wrong password": "Acesso negado: código incorreto",
+  "wrong password": "Senha incorreta",
   "not found": "Não encontrado",
   "forbidden": "Sem permissão para isso",
   "a file or folder with that name already exists": "Já existe um item com esse nome",
@@ -144,7 +153,7 @@ function show(view) {
 $("toggle-password").addEventListener("click", () => {
   const p = $("password");
   p.type = p.type === "password" ? "text" : "password";
-  $("toggle-password").textContent = p.type === "password" ? "◎" : "◉";
+  $("toggle-password").textContent = p.type === "password" ? "👁" : "🙈";
   p.focus();
 });
 
@@ -152,7 +161,7 @@ $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("login-error").textContent = "";
   $("login-btn").disabled = true;
-  $("login-btn").textContent = "Verificando…";
+  $("login-btn").textContent = "Entrando…";
   try {
     await api("POST", "/api/login", { password: $("password").value });
     $("password").value = "";
@@ -164,7 +173,7 @@ $("login-form").addEventListener("submit", async (e) => {
     $("login").classList.add("shake");
   } finally {
     $("login-btn").disabled = false;
-    $("login-btn").textContent = "Autenticar";
+    $("login-btn").textContent = "Entrar";
   }
 });
 
@@ -190,7 +199,7 @@ function renderStores() {
   $("stores").replaceChildren(...state.stores.map((s) =>
     el("button", {
       className: `tab${s.id === state.store ? " active" : ""}`,
-      textContent: `[${String(state.stores.indexOf(s) + 1).padStart(2, "0")}] ${s.label}`,
+      textContent: s.label,
       onclick: () => go(s.id, ""),
     })));
 }
@@ -215,13 +224,17 @@ function setState(kindOf, text, retry) {
   $("table").classList.toggle("dim", kindOf === "loading");
   if (!kindOf) return;
   s.className = `state ${kindOf}`;
-  s.replaceChildren(el("div", { textContent: text }),
-                    retry ? el("button", { className: "secondary", textContent: "Tentar de novo", onclick: retry }) : null);
+  s.replaceChildren(...[kindOf === "empty" ? el("img", { src: "assets/mascot.webp", alt: "", width: 72, height: 72, className: "state-mascot" }) : null,
+                    el("div", { textContent: text }),
+                    retry ? el("button", { className: "secondary", textContent: "Tentar de novo", onclick: retry }) : null].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- listing
 async function load() {
+  const prev = `${state.store}/${state.path}`;
   ({ store: state.store, path: state.path } = readHash());
+  if (`${state.store}/${state.path}` !== prev && state.selecting) { state.selecting = false; state.selected.clear(); document.body.classList.remove("selecting"); $("selbar").hidden = true; $("select-toggle").textContent = "Selecionar"; }
+  document.body.classList.toggle("elegant", storeInfo().view === "gallery");
   renderStores();
   renderCrumbs();
   setState("loading", "Carregando…");
@@ -289,8 +302,10 @@ function render() {
     $("files").replaceChildren(...items.map(row));
   }
   if (!$("state").hidden && $("state").classList.contains("error")) return;
-  if (!state.items.length) setState("empty", "Pasta vazia. Arraste arquivos para cá ou use ▲ Enviar.");
-  else if (!items.length) setState("empty", `Nada com “${state.filter}” nesta pasta.`);
+  if (!state.items.length) setState("empty", storeInfo().view === "gallery"
+    ? "Nada por aqui ainda. Arraste fotos e vídeos para cá ou toque em Enviar."
+    : "Esta pasta está vazia. Arraste arquivos para cá ou toque em Enviar.");
+  else if (!items.length) setState("empty", `Não encontrei nada com “${state.filter}” nesta pasta.`);
   else setState(null);
 }
 
@@ -298,7 +313,9 @@ function row(item) {
   const full = join(state.path, item.name);
   const open = (e) => {
     e?.preventDefault();
+    if (state.selecting) return toggleSelected(item);
     if (item.dir) go(state.store, full);
+    else if (kind(item) === "db") openDb(item);
     else if (previewable(item)) preview(item);
     else location.href = fileUrl(full);
   };
@@ -314,11 +331,13 @@ function row(item) {
     btn("✎", "Renomear", () => rename(item)),
     btn("✕", "Apagar", () => remove(item), "danger"));
 
-  return el("tr", { className: item.dir ? "dir" : "", ondblclick: open },
+  const tr = el("tr", { className: (item.dir ? "dir" : "") + (state.selected.has(item.name) ? " selected" : ""), ondblclick: open, dataset: { name: item.name } },
     el("td", { className: "col-name" }, name),
     el("td", { className: "num muted", textContent: item.dir ? "—" : fmtSize(item.size) }),
     el("td", { className: "num muted col-date", textContent: fmtDate(item.mtime), title: item.mtime ? new Date(item.mtime * 1000).toLocaleString("pt-BR") : "" }),
     el("td", { className: "col-actions" }, actions));
+  longPress(tr, item);
+  return tr;
 }
 
 // ---------------------------------------------------------------- gallery
@@ -329,7 +348,8 @@ function renderGallery(items) {
   const out = [];
   if (dirs.length) {
     out.push(el("div", { className: "folder-chips" }, ...dirs.map((d) =>
-      el("button", { className: "chip", onclick: () => go(state.store, join(state.path, d.name)) },
+      el("button", { className: "chip" + (state.selected.has(d.name) ? " selected" : ""), dataset: { name: d.name },
+                     onclick: () => (state.selecting ? toggleSelected(d) : go(state.store, join(state.path, d.name))) },
          el("span", { className: "icon tag-dir", textContent: iconFor(d) }), el("span", { textContent: d.name })))));
   }
   let month = null, grid = null;
@@ -350,9 +370,13 @@ function renderGallery(items) {
 
 function tile(item) {
   const k = kind(item);
-  const t = el("button", { className: `tile tile-${k}`, title: `${item.name} · ${fmtSize(item.size)}` });
-  t.onclick = () => (previewable(item) ? preview(item) : (location.href = fileUrl(join(state.path, item.name))));
-  if (isMedia(item) && state.store === "local") {
+  const t = el("button", { className: `tile tile-${k}${state.selected.has(item.name) ? " selected" : ""}`, title: `${item.name} · ${fmtSize(item.size)}`, dataset: { name: item.name } });
+  t.onclick = (e) => {
+    if (state.selecting) { e.preventDefault(); return toggleSelected(item); }
+    kind(item) === "db" ? openDb(item) : previewable(item) ? preview(item) : (location.href = fileUrl(join(state.path, item.name)));
+  };
+  longPress(t, item);
+  if (isMedia(item) && storeInfo().id !== "seaweed") {
     const img = el("img", { src: thumbUrl(item), alt: item.name, loading: "lazy", decoding: "async" });
     img.onerror = () => img.replaceWith(el("span", { className: "tile-tag", textContent: iconFor(item) }));
     t.append(img);
@@ -361,6 +385,7 @@ function tile(item) {
              el("span", { className: "tile-name", textContent: item.name }));
   }
   if (k === "video") t.append(el("span", { className: "play", textContent: "▶" }));
+  t.append(el("span", { className: "check", textContent: "✓" }));
   return t;
 }
 
@@ -400,20 +425,65 @@ async function rename(item) {
   } catch (err) { toast(err.message, "error"); }
 }
 
-async function remove(item) {
-  const seaweedDir = item.dir && state.store === "seaweed";
+async function deleteItems(items) {
+  if (!items.length) return false;
+  const one = items.length === 1 ? items[0] : null;
+  const dirs = items.filter((i) => i.dir).length;
   const ok = await ask({
-    title: `Apagar “${item.name}”?`,
-    text: seaweedDir ? "A pasta e tudo dentro dela serão apagados. Não dá para desfazer."
-                     : item.dir ? "Só pastas vazias podem ser apagadas." : "Não dá para desfazer.",
+    title: one ? `Apagar “${one.name}”?` : `Apagar ${items.length} itens?`,
+    text: (dirs && storeInfo().id !== "seaweed" ? "Pastas só são apagadas se estiverem vazias. " : "") + "Não dá para desfazer.",
     ok: "Apagar", danger: true,
   });
-  if (!ok) return;
-  try {
-    await api("DELETE", `/api/files?${q({ store: state.store, path: join(state.path, item.name) })}`);
-    toast(`“${item.name}” apagado`, "ok");
-    load();
-  } catch (err) { toast(err.message, "error"); }
+  if (!ok) return false;
+  let done = 0;
+  const failed = [];
+  for (const it of items) {
+    try { await api("DELETE", `/api/files?${q({ store: state.store, path: join(state.path, it.name) })}`); done++; }
+    catch (err) { failed.push(`${it.name}: ${err.message}`); }
+  }
+  toast(failed.length ? `${done} apagado(s), ${failed.length} com erro: ${failed[0]}` : one ? `“${one.name}” apagado` : `${done} itens apagados`,
+        failed.length ? "error" : "ok");
+  exitSelect();
+  await load();
+  return done > 0;
+}
+
+// ---------- selection mode ----------
+function setSelecting(on) {
+  state.selecting = on;
+  if (!on) state.selected.clear();
+  document.body.classList.toggle("selecting", on);
+  $("selbar").hidden = !on;
+  $("select-toggle").textContent = on ? "Concluído" : "Selecionar";
+  updateSelbar();
+  render();
+}
+const exitSelect = () => { if (state.selecting) setSelecting(false); };
+function toggleSelected(item) {
+  state.selected.has(item.name) ? state.selected.delete(item.name) : state.selected.add(item.name);
+  updateSelbar();
+  document.querySelectorAll(`[data-name="${CSS.escape(item.name)}"]`).forEach((n) => n.classList.toggle("selected", state.selected.has(item.name)));
+}
+function updateSelbar() {
+  const n = state.selected.size;
+  $("sel-count").textContent = n === 1 ? "1 selecionado" : `${n} selecionados`;
+  $("sel-delete").disabled = n === 0;
+}
+$("select-toggle").onclick = () => setSelecting(!state.selecting);
+$("sel-cancel").onclick = () => setSelecting(false);
+$("sel-all").onclick = () => { state.shown.concat(state.items.filter((i) => i.dir)).forEach((i) => state.selected.add(i.name)); updateSelbar(); render(); };
+$("sel-delete").onclick = () => deleteItems(state.items.filter((i) => state.selected.has(i.name)));
+// long press (phones) starts selection mode on that item
+function longPress(node, item) {
+  let t = null;
+  node.addEventListener("touchstart", () => { t = setTimeout(() => { t = "fired"; if (!state.selecting) setSelecting(true); toggleSelected(item); navigator.vibrate?.(15); }, 450); }, { passive: true });
+  const cancel = () => { if (t && t !== "fired") clearTimeout(t); };
+  node.addEventListener("touchend", (e) => { if (t === "fired") e.preventDefault(); cancel(); t = null; });
+  node.addEventListener("touchmove", cancel, { passive: true });
+}
+
+async function remove(item) {
+  return deleteItems([item]);
 }
 
 // ---------------------------------------------------------------- upload
@@ -518,10 +588,10 @@ async function renderPreview() {
     body.replaceChildren(img);
   }
   else if (k === "video") body.replaceChildren(el("video", { src, controls: true, autoplay: true, playsInline: true, preload: "metadata",
-                                                            poster: state.store === "local" ? thumbUrl(item) : "" }));
-  else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "[ AUD ]" }),
+                                                            poster: storeInfo().id !== "seaweed" ? thumbUrl(item) : "" }));
+  else if (k === "audio") body.replaceChildren(el("div", { className: "audio" }, el("div", { className: "big-icon", textContent: "Áudio" }),
                                                   el("audio", { src, controls: true, autoplay: true })));
-  else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "[ PDF ]" }),
+  else if (k === "pdf") body.replaceChildren(el("div", { className: "pdf" }, el("div", { className: "big-icon", textContent: "PDF" }),
                                                 el("a", { className: "button", href: src, target: "_blank", rel: "noopener", textContent: "Abrir PDF em nova aba" })));
   else if (k === "text") {
     body.replaceChildren(el("pre", { className: "muted", textContent: "Carregando…" }));
@@ -543,6 +613,23 @@ function closePreview() {
   $("preview-body").replaceChildren();
   if ($("preview").open) $("preview").close();
 }
+async function deleteCurrent() {
+  const item = previewList[previewIndex];
+  if (!item) return;
+  const ok = await ask({ title: `Apagar “${item.name}”?`, text: "Não dá para desfazer.", ok: "Apagar", danger: true });
+  if (!ok) return;
+  try {
+    await api("DELETE", `/api/files?${q({ store: state.store, path: join(state.path, item.name) })}`);
+    toast(`“${item.name}” apagado`, "ok");
+    previewList.splice(previewIndex, 1);
+    state.items = state.items.filter((i) => i.name !== item.name);
+    render();
+    if (!previewList.length) return closePreview();
+    previewIndex = Math.min(previewIndex, previewList.length - 1);   // show the next one
+    renderPreview();
+  } catch (err) { toast(err.message, "error"); }
+}
+$("preview-delete").onclick = deleteCurrent;
 const step = (d) => { const n = previewIndex + d; if (n >= 0 && n < previewList.length) { previewIndex = n; renderPreview(); } };
 $("preview-prev").onclick = () => step(-1);
 $("preview-next").onclick = () => step(1);
@@ -558,6 +645,104 @@ $("preview-body").addEventListener("touchend", (e) => {   // swipe left/right = 
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
 }, { passive: true });
 
+// ---------------------------------------------------------------- SQLite viewer (read-only)
+const db = { path: "", tables: [], table: "", offset: 0, limit: 100, order: "", desc: false, total: 0 };
+const dbq = (extra = {}) => q({ store: state.store, path: db.path, ...extra });
+
+function grid(columns, rows, { sortable = false } = {}) {
+  if (!columns.length) return el("div", { className: "db-empty", textContent: "Sem colunas para mostrar." });
+  const head = el("tr", {}, ...columns.map((c) => el("th", {
+    textContent: c + (sortable && db.order === c ? (db.desc ? " ▼" : " ▲") : ""),
+    onclick: sortable ? () => { db.desc = db.order === c ? !db.desc : false; db.order = c; db.offset = 0; loadRows(); } : null,
+  })));
+  const body = rows.map((r) => el("tr", {}, ...r.map((v) => {
+    const isNull = v === null, isNum = typeof v === "number";
+    const text = isNull ? "NULL" : String(v);
+    return el("td", { className: isNull ? "null" : isNum ? "n" : "", textContent: text, title: text.length > 40 ? text : "" });
+  })));
+  const t = el("table", { className: "dbgrid" }, el("thead", {}, head), el("tbody", {}, ...body));
+  return rows.length ? t : el("div", {}, t, el("div", { className: "db-empty", textContent: "Nenhuma linha." }));
+}
+
+async function openDb(item) {
+  Object.assign(db, { path: join(state.path, item.name), table: "", offset: 0, order: "", desc: false });
+  $("db-file").textContent = item.name;
+  $("db-tables").replaceChildren(el("div", { className: "db-empty", textContent: "Abrindo…" }));
+  $("db-data").replaceChildren();
+  $("dbview").showModal();
+  $("db-tables").focus({ preventScroll: true });   // not the close button: no focus ring on open
+  try {
+    db.tables = await api("GET", `/api/db/tables?${dbq()}`);
+  } catch (err) {
+    $("db-tables").replaceChildren(el("div", { className: "db-empty error", textContent: err.message }));
+    return;
+  }
+  $("db-tables").replaceChildren(...db.tables.map((t) => el("button", {
+    className: "db-table-btn", dataset: { name: t.name }, onclick: () => selectTable(t.name),
+  }, el("span", { textContent: (t.type === "view" ? "◇ " : "") + t.name }),
+     el("small", { textContent: t.rows == null ? "" : t.rows.toLocaleString("pt-BR") }))));
+  if (db.tables.length) selectTable(db.tables[0].name);
+  else $("db-data").replaceChildren(el("div", { className: "db-empty", textContent: "Este banco não tem tabelas." }));
+}
+
+function selectTable(name) {
+  Object.assign(db, { table: name, offset: 0, order: "", desc: false });
+  document.querySelectorAll(".db-table-btn").forEach((b) => b.classList.toggle("active", b.dataset.name === name));
+  $("db-query").value = `SELECT *\nFROM "${name.replace(/"/g, '""')}"\nLIMIT 50;`;
+  renderSchema();
+  loadRows();
+}
+
+async function loadRows() {
+  $("db-data").classList.add("dim");
+  try {
+    const r = await api("GET", `/api/db/rows?${dbq({ table: db.table, offset: db.offset, limit: db.limit, order: db.order, desc: db.desc ? 1 : 0 })}`);
+    db.total = r.total;
+    $("db-data").replaceChildren(grid(r.columns, r.rows, { sortable: true }));
+    const end = Math.min(db.offset + r.rows.length, r.total);
+    $("db-range").textContent = r.total ? `${(db.offset + 1).toLocaleString("pt-BR")}–${end.toLocaleString("pt-BR")} de ${r.total.toLocaleString("pt-BR")}` : "0 linhas";
+    $("db-prev").disabled = db.offset === 0;
+    $("db-next").disabled = end >= r.total;
+  } catch (err) {
+    $("db-data").replaceChildren(el("div", { className: "db-empty error", textContent: err.message }));
+  } finally {
+    $("db-data").classList.remove("dim");
+  }
+}
+
+function renderSchema() {
+  const t = db.tables.find((x) => x.name === db.table);
+  if (!t) return;
+  const cols = t.columns.map((c) => [c.name, c.type, c.pk ? "sim" : "", c.notnull ? "sim" : "", c.default]);
+  $("db-schema").replaceChildren(el("div", { className: "db-schema" },
+    grid(["Coluna", "Tipo", "Chave", "Obrigatória", "Padrão"], cols),
+    el("pre", { textContent: t.sql || "(sem SQL)" })));
+}
+
+async function runQuery() {
+  $("db-sql-meta").textContent = "Executando…";
+  try {
+    const r = await api("POST", `/api/db/query?${dbq()}`, { sql: $("db-query").value });
+    $("db-sql-out").replaceChildren(grid(r.columns, r.rows));
+    $("db-sql-meta").textContent = `${r.rows.length.toLocaleString("pt-BR")} linha(s)${r.truncated ? " (limite de 500)" : ""} · ${r.ms} ms`;
+  } catch (err) {
+    $("db-sql-out").replaceChildren(el("div", { className: "db-empty error", textContent: err.message }));
+    $("db-sql-meta").textContent = "";
+  }
+}
+
+document.querySelectorAll("#db-tabs .tab").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#db-tabs .tab").forEach((x) => x.classList.toggle("active", x === b));
+  for (const p of ["data", "schema", "sql"]) $(`db-${p}`).hidden = b.dataset.panel !== p;
+  $("db-pager").hidden = b.dataset.panel !== "data";
+  if (b.dataset.panel === "sql") $("db-query").focus();
+}));
+$("db-prev").onclick = () => { db.offset = Math.max(0, db.offset - db.limit); loadRows(); };
+$("db-next").onclick = () => { db.offset += db.limit; loadRows(); };
+$("db-run").onclick = runQuery;
+$("db-query").addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runQuery(); } });
+$("db-close").onclick = () => $("dbview").close();
+
 // ---------------------------------------------------------------- keyboard
 addEventListener("keydown", (e) => {
   if ($("app").hidden) return;
@@ -565,16 +750,19 @@ addEventListener("keydown", (e) => {
   if ($("preview").open) {
     if (e.key === "ArrowLeft") step(-1);
     if (e.key === "ArrowRight") step(1);
+    if (e.key === "Delete") { e.preventDefault(); deleteCurrent(); }
     return;
   }
-  if ($("dialog").open || $("sitrep").open || typing) {
+  if ($("dialog").open || $("sitrep").open || $("dbview").open || typing) {
     if (e.key === "Escape" && e.target === $("search")) { $("search").value = ""; state.filter = ""; render(); $("search").blur(); }
     return;
   }
-  if ($("sitrep").open) return;
+  if ($("sitrep").open || $("dbview").open) return;
   if (e.key === "/") { e.preventDefault(); $("search").focus(); }
   if (e.key === "s" || e.key === "S") { e.preventDefault(); openSitrep(); }
   if (e.key === "g" || e.key === "G") { e.preventDefault(); $("view-toggle").click(); }
+  if (e.key === "Escape" && state.selecting) setSelecting(false);
+  if (e.key === "Delete" && state.selecting && state.selected.size) $("sel-delete").click();
   if (e.key === "Backspace" && state.path) { e.preventDefault(); $("up").click(); }
 });
 

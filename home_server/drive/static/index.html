@@ -3,28 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#1c2321">
   <title>Drive · galaxy.ops</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='black'/><path d='M50 8 L92 50 L50 92 L8 50 Z' fill='none' stroke='%2339ff7a' stroke-width='8'/></svg>">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "./vendor/three.module.js" } }
-  </script>
 </head>
 <body>
-  <canvas id="bg" aria-hidden="true"></canvas>
-
   <!-- ===================== login ===================== -->
   <main id="login" class="card login" hidden>
-    <div class="classification">Acesso restrito // galaxy.ops</div>
-    <h1>Drive<span class="blink">_</span></h1>
-    <p class="muted">Terminal de arquivos · nó SM-A910F</p>
+    <img class="avatar" src="assets/mascot.webp" alt="" width="88" height="88">
+    <div class="classification">Acesso restrito</div>
+    <h1>Galaxy.ops</h1>
+    <p class="muted">Seus arquivos, direto do celular.</p>
     <form id="login-form">
       <div class="password-field">
-        <input id="password" type="password" placeholder="Código de acesso" autocomplete="current-password" required autofocus>
-        <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">◎</button>
+        <input id="password" type="password" placeholder="Senha" autocomplete="current-password" required autofocus>
+        <button type="button" id="toggle-password" class="icon-btn" aria-label="Mostrar senha" title="Mostrar senha">👁</button>
       </div>
-      <button type="submit" id="login-btn">Autenticar</button>
+      <button type="submit" id="login-btn">Entrar</button>
     </form>
     <p id="login-error" class="error" role="alert"></p>
   </main>
@@ -32,10 +29,10 @@
   <!-- ===================== app ===================== -->
   <div id="app" hidden>
     <header class="topbar">
-      <div class="brand">◆ <span>Galaxy.ops // Drive</span></div>
+      <div class="brand"><img src="assets/mascot.webp" alt="" width="30" height="30"><span>Galaxy.ops</span></div>
       <nav id="stores" class="tabs" aria-label="Armazenamento"></nav>
       <div class="search">
-        <input id="search" type="search" placeholder="Buscar  [ / ]" aria-label="Buscar nesta pasta">
+        <input id="search" type="search" placeholder="Buscar" aria-label="Buscar nesta pasta">
       </div>
       <div class="actions">
         <label class="button" title="Enviar arquivos">▲<span class="lbl"> Enviar</span><input id="file-input" type="file" multiple hidden></label>
@@ -50,6 +47,7 @@
         <button id="up" class="icon-btn" title="Pasta acima (Backspace)" aria-label="Pasta acima">⬆</button>
         <nav id="crumbs" aria-label="Pasta atual"></nav>
         <span id="count" class="muted"></span>
+        <button id="select-toggle" class="secondary small-btn" title="Selecionar itens para apagar">Selecionar</button>
         <button id="view-toggle" class="icon-btn" title="Galeria / lista (G)" aria-label="Alternar galeria e lista">▦</button>
       </div>
 
@@ -58,6 +56,12 @@
         <span id="disk-text" class="muted"></span>
       </div>
 
+      <div id="selbar" class="selbar" hidden>
+        <span id="sel-count">0 selecionados</span>
+        <button id="sel-all" class="secondary">Selecionar tudo</button>
+        <button id="sel-delete" class="danger">Apagar</button>
+        <button id="sel-cancel" class="secondary">Cancelar</button>
+      </div>
       <ul id="uploads" class="uploads"></ul>
 
       <div class="table-wrap">
@@ -80,7 +84,7 @@
     <label class="fab button" title="Enviar arquivos" aria-label="Enviar arquivos">▲<input id="file-input-fab" type="file" multiple hidden></label>
 
     <footer class="statusbar" id="statusbar" title="Clique para abrir o SITREP">
-      <span><i class="dot"></i><span class="hide-sm"> Sistema online</span></span>
+      <span><i class="dot"></i><span class="hide-sm"> Online</span></span>
       <span id="status-store" class="hide-sm">—</span>
       <span id="status-count" class="hide-sm"></span>
       <span class="grow"></span>
@@ -115,6 +119,7 @@
       <div class="preview-actions">
         <button id="preview-prev" class="icon-btn" title="Anterior (←)" aria-label="Anterior">‹</button>
         <button id="preview-next" class="icon-btn" title="Próximo (→)" aria-label="Próximo">›</button>
+        <button id="preview-delete" class="icon-btn danger" title="Apagar (Delete)" aria-label="Apagar">🗑</button>
         <a id="preview-download" class="button small" title="Baixar">▼ Baixar</a>
         <button id="preview-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
       </div>
@@ -163,9 +168,41 @@
     </div>
   </dialog>
 
+  <!-- SQLite viewer (read-only) -->
+  <dialog id="dbview" class="modal dbview">
+    <header>
+      <h2>Banco de dados</h2>
+      <span id="db-file" class="muted"></span>
+      <button id="db-close" class="icon-btn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+    </header>
+    <div class="db-body">
+      <aside class="db-side"><h3>Tabelas</h3><div id="db-tables" tabindex="-1"></div></aside>
+      <section class="db-main">
+        <div class="db-toolbar">
+          <nav class="tabs" id="db-tabs">
+            <button class="tab active" data-panel="data">Dados</button>
+            <button class="tab" data-panel="schema">Estrutura</button>
+            <button class="tab" data-panel="sql">SQL</button>
+          </nav>
+          <div class="db-pager" id="db-pager">
+            <button id="db-prev" class="icon-btn" title="Página anterior" aria-label="Página anterior">‹</button>
+            <span id="db-range"></span>
+            <button id="db-next" class="icon-btn" title="Próxima página" aria-label="Próxima página">›</button>
+          </div>
+        </div>
+        <div class="db-panel" id="db-data"></div>
+        <div class="db-panel" id="db-schema" hidden></div>
+        <div class="db-panel db-sql" id="db-sql" hidden>
+          <textarea id="db-query" spellcheck="false" aria-label="Consulta SQL"></textarea>
+          <div class="db-sql-bar"><button id="db-run">Executar</button><span>Ctrl+Enter · somente leitura</span><span id="db-sql-meta"></span></div>
+          <div class="db-sql-out" id="db-sql-out"></div>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <script type="module" src="bg.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

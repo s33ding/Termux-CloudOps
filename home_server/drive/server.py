@@ -14,6 +14,9 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   GET    /api/stores                        available storages
   GET    /api/system                        phone telemetry: CPU, memory, temperature, battery, services
   GET    /api/thumb?path=f                  320 px square JPEG thumbnail of an image or video (local store)
+  GET    /api/db/tables?path=f.db           SQLite browser (read-only): tables, columns, row counts
+  GET    /api/db/rows?path=f.db&table=t&offset=0&limit=100&order=col&desc=1
+  POST   /api/db/query?path=f.db            {"sql": "SELECT ..."}  max 500 rows, 3 s
   GET    /api/files?path=dir                list a folder
   GET    /api/download?path=f[&inline=1]    download (inline=1: preview safe types; supports Range)
   PUT    /api/upload?path=dir&name=f        raw request body = file content
@@ -150,10 +153,9 @@ def parse_range(header: str | None, size: int):
 
 # ---------------------------------------------------------------- local folder
 class LocalStore:
-    id, label = "local", "Downloads"
-
-    def __init__(self, root: str):
-        self.root = Path(root).resolve()
+    def __init__(self, root: str, id: str = "local", label: str = "Downloads", view: str = "auto"):
+        self.root = Path(os.path.expanduser(root)).resolve()
+        self.id, self.label, self.view = id, label, view   # view: "auto" (list or grid) or "gallery"
 
     def resolve(self, rel: str) -> Path:
         p = (self.root / rel.lstrip("/")).resolve()
@@ -258,7 +260,7 @@ class LocalStore:
 
 # ---------------------------------------------------------------- SeaweedFS filer
 class SeaweedStore:
-    id, label = "seaweed", "SeaweedFS"
+    id, label, view = "seaweed", "SeaweedFS", "auto"
     HIDDEN = {"etc", "topics"}      # filer internals at "/": hidden and blocked
     PROTECTED = {"/buckets"}        # cannot be deleted or renamed
 
@@ -410,7 +412,10 @@ class SeaweedStore:
 
 
 # SeaweedFS is optional: only offered when config.json has "seaweed_filer" (e.g. "http://127.0.0.1:8888")
-STORES = {s.id: s for s in [LocalStore(config["root"])]
+# Extra folders as tabs: "stores": [{"id": "prn", "label": "Prn", "root": "~/prn", "view": "gallery"}]
+_extra = [LocalStore(s["root"], s["id"], s.get("label", s["id"]), s.get("view", "auto"))
+          for s in config.get("stores", []) if s.get("id") not in ("local", "seaweed")]
+STORES = {s.id: s for s in [LocalStore(config["root"])] + _extra
           + ([SeaweedStore(config["seaweed_filer"])] if config.get("seaweed_filer") else [])}
 
 
@@ -481,6 +486,9 @@ class Handler(BaseHTTPRequestHandler):
                 ("GET", "/api/stores"): self.stores,
                 ("GET", "/api/system"): self.system,
                 ("GET", "/api/thumb"): self.thumb,
+                ("GET", "/api/db/tables"): self.db_tables,
+                ("GET", "/api/db/rows"): self.db_rows,
+                ("POST", "/api/db/query"): self.db_query,
                 ("GET", "/api/files"): self.list_files,
                 ("GET", "/api/download"): self.download,
                 ("PUT", "/api/upload"): self.upload,
@@ -547,7 +555,34 @@ class Handler(BaseHTTPRequestHandler):
                        {"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
 
     def stores(self):
-        self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label} for s in STORES.values()])
+        self.send_json(HTTPStatus.OK, [{"id": s.id, "label": s.label, "view": s.view} for s in STORES.values()])
+
+    def db_file(self):
+        store = self.store()
+        if not isinstance(store, LocalStore):
+            raise FileNotFoundError
+        f = store.resolve(self.query()["path"])
+        if not f.is_file():
+            raise FileNotFoundError
+        return f
+
+    def db_tables(self):
+        import dbview
+        self.send_json(HTTPStatus.OK, dbview.tables(self.db_file()))
+
+    def db_rows(self):
+        import dbview
+        q = self.query()
+        self.send_json(HTTPStatus.OK, dbview.rows(self.db_file(), q["table"], q.get("offset", 0), q.get("limit", 100),
+                                                  q.get("order", ""), q.get("desc") == "1"))
+
+    def db_query(self):
+        import dbview
+        length = int(self.headers.get("Content-Length", 0))
+        if length > 100_000:
+            return self.error(HTTPStatus.BAD_REQUEST, "query too large")
+        sql = json.loads(self.rfile.read(length) or b"{}").get("sql", "")
+        self.send_json(HTTPStatus.OK, dbview.query(self.db_file(), sql))
 
     def thumb(self):
         import thumbs  # next to this file
