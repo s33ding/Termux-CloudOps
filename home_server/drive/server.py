@@ -22,7 +22,8 @@ Every file endpoint takes store=local|seaweed (default local) and path relative 
   DELETE /api/files?path=f                  delete a file or folder (local: only empty folders)
 
 Config: ~/.config/drive/config.json  (created by set_password.py)
-Password hash: PostgreSQL table drive.auth when "auth_store" is "postgres" (see pg_auth.py)
+Password hash: SQLite ~/.config/drive/drive.db when "auth_store" is "sqlite" (sqlite_auth.py),
+               PostgreSQL drive.auth for "postgres" (pg_auth.py), or config.json for "file"
 """
 import hashlib
 import hmac
@@ -67,9 +68,13 @@ class Unavailable(Exception):
 
 # ---------------------------------------------------------------- auth
 def load_auth() -> dict:
-    """Password hash: from PostgreSQL (auth_store = "postgres") or from config.json."""
-    if config.get("auth_store") == "postgres":
-        import pg_auth  # next to this file
+    """Password hash: SQLite (auth_store = "sqlite"), PostgreSQL ("postgres") or config.json ("file")."""
+    store = config.get("auth_store")
+    if store == "sqlite":
+        import sqlite_auth  # next to this file
+        return sqlite_auth.load()
+    if store == "postgres":
+        import pg_auth
         return pg_auth.load()
     return config
 

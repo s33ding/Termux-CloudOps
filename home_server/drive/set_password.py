@@ -6,7 +6,7 @@ Usage:
   python set_password.py --ask           # type your own password
   python set_password.py --file p.txt    # read the password from the first line of a file
   python set_password.py --root /path    # folder to serve (default: Android Downloads)
-  python set_password.py --store postgres|file   # where the hash lives (remembered in config.json)
+  python set_password.py --store sqlite|postgres|file   # where the hash lives (remembered in config.json)
 """
 import argparse
 import getpass
@@ -24,8 +24,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--ask", action="store_true", help="type the password instead of generating one")
 parser.add_argument("--file", default=None, help="read the password from the first line of this file")
 parser.add_argument("--root", default=None, help="folder to serve")
-parser.add_argument("--store", choices=["postgres", "file"], default=None,
-                    help="keep the hash in PostgreSQL (drive.auth) or in config.json")
+parser.add_argument("--store", choices=["sqlite", "postgres", "file"], default=None,
+                    help="keep the hash in SQLite (drive.db), PostgreSQL (drive.auth) or config.json")
 args = parser.parse_args()
 
 old = json.loads(CONFIG_PATH.read_text()) if CONFIG_PATH.exists() else {}
@@ -55,8 +55,12 @@ cfg = {
     "port": old.get("port", 5000),
     "auth_store": store,
 }
-if store == "postgres":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+if store == "sqlite":
+    import sqlite_auth
+    sqlite_auth.save(salt.hex(), ITERATIONS, digest.hex())
+    print(f"Hash saved in SQLite {sqlite_auth.DB}")
+elif store == "postgres":
     import pg_auth
     pg_auth.save(salt.hex(), ITERATIONS, digest.hex())
     print("Hash saved in PostgreSQL table drive.auth")

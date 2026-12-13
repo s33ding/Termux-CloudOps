@@ -6,7 +6,7 @@
 | `configuring_termux.sh` | Original setup: python, pip, awscli, `aws configure`, vim, openssh. |
 | `create_bashrc.sh` + `my_bashrc.txt` | Install the custom `~/.bashrc`. |
 | `ssh-on.sh` / `ssh-off.sh` | Turn sshd on (kept alive by termux-services) or off. Copied to the start folder (Downloads). |
-| `install_postgres.sh` | PostgreSQL 18 on localhost:5432, kept running by termux-services. See below. |
+| `install_postgres.sh` | PostgreSQL 18 on localhost:5432. Currently **uninstalled**. See below. |
 | `install_seaweedfs.sh` | SeaweedFS (S3-compatible object storage + filer). Currently **uninstalled**; `--uninstall` removes it. See below. |
 | `con_termux.sh` | Print the SSH command from a JSON file pointed to by `$TERMUX_CRED`. |
 
@@ -70,6 +70,9 @@ Check: `sv status sshd` (inside Termux). If you turn sshd off, `../ssh_con.sh` c
 because it types `sshd` into Termux through adb.
 
 ## PostgreSQL (`install_postgres.sh`)
+> **Status: uninstalled from the phone.** It only held the Drive password hash, which moved to SQLite
+> (`~/.config/drive/drive.db`). A dump was kept in `~/backups/postgres-<date>.sql.gz`. The script stays here to reinstall it.
+
 ```
 bash install_postgres.sh     # in Termux; safe to re-run, never touches an existing database
 ```

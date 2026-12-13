@@ -17,7 +17,7 @@ The PC key `~/.ssh/id_ed25519.pub` is in Termux `~/.ssh/authorized_keys`. sshd l
 
 sshd is supervised by termux-services (`sv status sshd`, needs `SVDIR=$PREFIX/var/service` in SSH sessions).
 `ssh-on` / `ssh-off` (scripts in the Downloads start folder, aliases in the bashrc) turn it on and off. `~/.ssh_off` = off on purpose: do not turn it back on without asking.
-PostgreSQL 18: termux-services `postgres`, localhost:5432 only, socket auth trust, TCP password in `~/.pgpass` (never print it). Setup: `termux/install_postgres.sh`.
+PostgreSQL: uninstalled (backup of the last dump in `~/backups/postgres-*.sql.gz`). Reinstall: `termux/install_postgres.sh`.
 SeaweedFS: uninstalled (no `weed`, no service, no `home` AWS profile). Reinstall with `termux/install_seaweedfs.sh`,
 then add `"seaweed_filer": "http://127.0.0.1:8888"` to the Drive config to get its tab back.
 Screen without cable: `./screen_wifi.sh` (needs `adb tcpip 5555` from USB once per boot on Android 8).
@@ -79,7 +79,7 @@ The `cannot get content of python-tkinter` exception during install is harmless.
   `~/.config/drive/config.json`. Commands: `drive-start|stop|restart|passwd`. Deploy changes with:
   `scp -r home_server/drive termux:~/drive-src && ssh termux 'bash ~/drive-src/setup_drive.sh'`.
   Never print or commit the password. `drive-passwd` makes a new one if the user lost it.
-  The hash is in PostgreSQL `drive.auth` (`auth_store: postgres` in config.json). Do not read the user's password files.
+  The hash is in SQLite `~/.config/drive/drive.db` (`auth_store: sqlite` in config.json, mode 600). Do not read the user's password files.
 - Web root: `$PREFIX/share/nginx/html`. Config: `$PREFIX/etc/nginx/nginx.conf`.
 - Termux has no root, so only ports >= 1024 work.
 - After a reboot, opening the Termux app once starts sshd, nginx and Drive (via `~/.bashrc`).

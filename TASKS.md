@@ -22,7 +22,7 @@ Not packaged in Termux: tailscale, terraform, ansible (ansible installs with pip
 
 ## Done outside the phases
 - [x] SeaweedFS (S3-compatible storage): installed, then uninstalled on request. Script kept: `termux/install_seaweedfs.sh [--uninstall]`.
-- [x] PostgreSQL 18 on the phone (localhost only, supervised). See `termux/install_postgres.sh`.
+- [x] PostgreSQL 18: installed, then removed on request; the Drive uses SQLite now. Script kept: `termux/install_postgres.sh`.
 - [x] Drive: password-protected Downloads (Python backend + static site + three.js) on port 8090. See `home_server/drive/`.
 
 ## Phase 3: Exposure and remote access (status: todo, needs a decision)

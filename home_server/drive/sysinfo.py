@@ -19,7 +19,7 @@ CLK_TCK = os.sysconf("SC_CLK_TCK")
 CORES = os.cpu_count() or 1
 UID = os.getuid()
 SVDIR = os.environ.get("SVDIR", os.path.join(os.environ.get("PREFIX", "/usr"), "var/service"))
-SERVICES = ["sshd", "postgres", "crond"]
+SERVICES = ["sshd", "crond"]
 
 _lock = threading.Lock()
 _cache: dict = {"t": 0.0, "data": None}
