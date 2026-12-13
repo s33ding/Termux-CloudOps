@@ -94,9 +94,10 @@ The `cannot get content of python-tkinter` exception during install is harmless.
 ## AWS
 - IAM user `termux` (account s33ding, no console). Inline policy `termux-device` = `aws/iam_policies/termux_user.json`:
   full access (`s3:*`) to bucket `s33ding-termux` only, list bucket names, invoke Lambda `ec2-control`. Other buckets are denied.
-- SSM SecureString `termux-tel-api-hass` (us-east-1, key alias/aws/ssm): the Telegram api_hash for tg-sync.
-  `termux` may only `ssm:GetParameter` on it: `aws ssm get-parameter --name termux-tel-api-hass --with-decryption`.
-  Never print the value.
+- SSM SecureStrings (us-east-1, key alias/aws/ssm), readable by `termux` through `termux-tel-*` only:
+  `termux-tel-api-hass` (Telegram api_hash), `termux-tel-bot-token`, `termux-tel-bot-user`, `termux-tel-chat-id`.
+  Read: `aws ssm get-parameter --name <name> --with-decryption --query Parameter.Value --output text`.
+  Never print the values. Secrets do not belong in Downloads: if the user drops one there, move it to SSM and delete the file.
 - Its access key is in Termux `~/.aws/credentials` (`[default]`, region us-east-1, mode 600). Never print or commit it.
 - Rotate: `aws iam create-access-key --user-name termux --profile s33ding` piped straight into the phone file,
   then `aws iam delete-access-key` for the old one. Admin work uses the PC profile `s33ding`, never the phone.
